@@ -1327,9 +1327,9 @@
       // Small author credit under the site name.
       const wmY = ST.wmY != null ? ST.wmY : ST.ty;
       F(500, 13);
-      Tx("by @_CryptoSurf", wmX, wmY + SHARE_HANDLE_DY, ST.wmc, "right");
+      Tx("@_CryptoSurf", wmX, wmY + SHARE_HANDLE_DY, ST.wmc, "right");
       if (SHARE_PFP.complete && SHARE_PFP.naturalWidth) {
-        const hw = x.measureText("by @_CryptoSurf").width;
+        const hw = x.measureText("@_CryptoSurf").width;
         const cy = wmY + SHARE_HANDLE_DY - 13 * 0.36; // handle cap-height midpoint
         const px = wmX - hw - SHARE_PFP_GAP - SHARE_PFP_D;
         x.drawImage(SHARE_PFP, px, cy - SHARE_PFP_D / 2, SHARE_PFP_D, SHARE_PFP_D);
