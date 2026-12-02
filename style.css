@@ -519,6 +519,12 @@ body.share-only .wave-line { display: none; }
 .zc>span:first-child{font-weight:700}
 .zr{white-space:nowrap}
 @media (max-width:420px){.zcols{grid-template-columns:auto auto auto;justify-content:space-between;gap:6px}.zc>span:first-child{font-size:11px}.zr{font-size:11px;white-space:normal}}
+#info-rsi .zr{line-height:1.4}
+#info-rsi .zcols{column-gap:24px}
+@media (max-width:420px){
+  #info-rsi .zcols{gap:12px 16px}
+  #info-rsi .zr{white-space:nowrap;line-height:1.45}
+}
 .info .disclaimer{font-size:16px;margin-top:6px;color:var(--ax)}
 @media (max-width:720px){.info .disclaimer{font-size:15px}}
 @media (max-width:360px){.info .disclaimer{font-size:14px}}
