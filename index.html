@@ -77,9 +77,9 @@
 
     <section class="card" data-card="200w">
       <div class="toolbar">
-        <div class="toggle" role="radiogroup" aria-label="Chart view">
-          <button type="button" role="radio" aria-checked="true" data-mode="relative">Multiple</button>
-          <button type="button" role="radio" aria-checked="false" data-mode="price">Regular</button>
+        <div class="toggle toggle-kind" role="radiogroup" aria-label="Indicator">
+          <button type="button" role="radio" aria-checked="true" data-kind="200w">200W</button>
+          <button type="button" role="radio" aria-checked="false" data-kind="rsi">RSI</button>
         </div>
         <div class="toggle toggle-tf" role="radiogroup" aria-label="Timeframe">
           <button type="button" role="radio" aria-checked="true" data-tf="weekly">Weekly</button>
@@ -88,9 +88,15 @@
         <button type="button" class="share">Share PNG</button>
       </div>
       <div class="chart-tools">
-        <div class="toggle toggle-sm toggle-style" role="radiogroup" aria-label="Chart style">
-          <button type="button" role="radio" aria-checked="true" data-style="candle">Candle</button>
-          <button type="button" role="radio" aria-checked="false" data-style="line">Line</button>
+        <div class="tools-left">
+          <div class="toggle toggle-sm toggle-mode" role="radiogroup" aria-label="Chart view">
+            <button type="button" role="radio" aria-checked="true" data-mode="relative">Multiple</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="price">Regular</button>
+          </div>
+          <div class="toggle toggle-sm toggle-style" role="radiogroup" aria-label="Chart style">
+            <button type="button" role="radio" aria-checked="true" data-style="candle">Candle</button>
+            <button type="button" role="radio" aria-checked="false" data-style="line">Line</button>
+          </div>
         </div>
         <div class="toggle toggle-sm toggle-range" role="radiogroup" aria-label="Visible range">
           <button type="button" role="radio" aria-checked="false" data-range="1y">1Y</button>
@@ -100,12 +106,17 @@
       </div>
       <div class="stage">
         <canvas width="2400" height="1350" role="img" aria-label="BTC versus 200-week SMA, weekly, multiple view"></canvas>
+        <div class="zone-legend" role="group" aria-label="Toggle zones">
+          <button type="button" class="zl-btn zl-acc" data-zone="acc" aria-pressed="true">ACCUMULATION</button>
+          <span class="zl-mid">NEUTRAL</span>
+          <button type="button" class="zl-btn zl-dist" data-zone="dist" aria-pressed="true">DISTRIBUTION</button>
+        </div>
       </div>
       <p class="chart-src" id="chart-src" hidden></p>
     </section>
 
     <section class="info" id="info">
-      <div class="info-howto">
+      <div class="info-howto" id="info-200w">
         <h2>How it works</h2>
         <p id="howto-lead">Zones are set by where the chart sits versus its <span class="nowrap">200-week</span> SMA:</p>
         <div class="zcols">
@@ -118,6 +129,20 @@
         <p>Historically, most major cycle lows have traded at or below it.</p>
         <h2 class="sub">Important notes</h2>
         <p>A zone can last months or years. Use this for <span class="nowrap">long-term</span> context, not predictions.</p>
+        <p class="disclaimer">Not financial advice. For entertainment purposes only.</p>
+      </div>
+      <div class="info-howto" id="info-rsi" hidden>
+        <h2>How it works</h2>
+        <p>Zones are set by the <span class="nowrap">14-period</span> RSI on the chosen timeframe:</p>
+        <div class="zcols">
+          <div class="zc"><span class="z-paddle">ACCUMULATION</span><span class="zr">≤ 35 weekly · ≤ 50 monthly</span></div>
+          <div class="zc"><span class="z-ride">NEUTRAL</span><span class="zr">In between</span></div>
+          <div class="zc"><span class="z-kick">DISTRIBUTION</span><span class="zr">≥ 75 weekly · ≥ 70 monthly</span></div>
+        </div>
+        <h2 class="sub">What is the RSI?</h2>
+        <p>RSI 14 measures how strongly price has been moving up versus down on a 0–100 scale, smoothed over 14 weekly or monthly closes. It shows when a move is running hot or washed out, not when it will turn.</p>
+        <h2 class="sub">Important notes</h2>
+        <p>The RSI can stay in a zone for a long time. Use this for <span class="nowrap">long-term</span> context, not predictions.</p>
         <p class="disclaimer">Not financial advice. For entertainment purposes only.</p>
       </div>
     </section>

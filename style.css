@@ -569,3 +569,80 @@ body.share-only .xhair { display: none; }
 }
 body.share-only .chart-src { display: none; }
 
+
+/* 200W | RSI switch and clickable zone legend */
+.tools-left { display: flex; gap: 8px; align-items: center; }
+.chart-tools .toggle-range { margin-left: auto; }
+.card.is-rsi .tools-left { display: none; }
+.toggle-kind button { white-space: nowrap; }
+.chart-tools > *, .tools-left > * { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .tools-left { gap: 6px; }
+}
+@media (max-width: 380px) {
+  .chart-tools .toggle.toggle-sm button { padding: 4px 6px; }
+}
+@media (max-width: 340px) {
+  .chart-tools .toggle.toggle-sm button { padding: 4px 4px; font-size: 11px; }
+  .tools-left { gap: 5px; }
+}
+
+.zone-legend {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  padding: 6px 12px 14px;
+  background: var(--bg-card, #0e1217);
+}
+.zl-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: 700 12.5px/1 var(--font, system-ui, -apple-system, sans-serif);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.zl-btn:hover { background: rgba(255, 255, 255, 0.04); }
+.zl-btn:focus-visible { outline: 2px solid #8a919c; outline-offset: 2px; }
+.zl-acc { color: #0CD7F1; border-color: rgba(12, 215, 241, 0.28); }
+.zl-dist { color: #ff9800; border-color: rgba(255, 152, 0, 0.28); }
+.zl-btn[aria-pressed="false"] {
+  color: #6b7583;
+  border-color: rgba(107, 117, 131, 0.22);
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.zl-mid {
+  font: 700 12.5px/1 var(--font, system-ui, -apple-system, sans-serif);
+  letter-spacing: 0.04em;
+  color: #e6e8eb;
+  opacity: 0.85;
+  user-select: none;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .zone-legend { gap: 10px; padding: 4px 8px 12px; }
+  .zl-btn { padding: 4px 8px; font-size: 11px; }
+  .zl-mid { font-size: 11px; }
+}
+@media (max-width: 340px) {
+  .zone-legend { gap: 6px; padding: 4px 6px 10px; }
+  .zl-btn { padding: 3px 6px; font-size: 10.5px; }
+  .zl-mid { font-size: 10.5px; }
+}
+body.share-only .zone-legend { display: none; }
+
+@media (max-width: 720px) {
+  .toolbar { gap: 6px; flex-wrap: wrap; }
+  .toolbar .toggle-tf { position: static; left: auto; transform: none; }
+}
+@media (max-width: 480px) {
+  .toolbar { gap: 5px; }
+  .toolbar .toggle button { padding: 6px 6.5px; font-size: 11px; }
+  .toolbar .share { padding: 6px 8px; font-size: 11px; }
+}
