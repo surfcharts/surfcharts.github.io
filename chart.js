@@ -28,6 +28,10 @@
   // and handle don't sit on the plot. On-page layout is unchanged.
   const SHARE_PLOT_SHIFT = 32;
   const SHARE_HANDLE_DY = 26; // gap from site-name baseline to the handle
+  // Share export only: Surf's round logo left of the handle line.
+  const SHARE_PFP_D = 22, SHARE_PFP_GAP = 7;
+  const SHARE_PFP = new Image();
+  SHARE_PFP.src = "cryptosurf-pfp.png";
   const SHARE_KEY_SHIFT = 14; // extra gap from year labels to the zone key
   // Regular-view SMA legend only: a little extra space under the year
   // labels so they don't sit tight. Multiple is unchanged. Share Regular
@@ -1324,6 +1328,12 @@
       const wmY = ST.wmY != null ? ST.wmY : ST.ty;
       F(500, 13);
       Tx("by @_CryptoSurf", wmX, wmY + SHARE_HANDLE_DY, ST.wmc, "right");
+      if (SHARE_PFP.complete && SHARE_PFP.naturalWidth) {
+        const hw = x.measureText("by @_CryptoSurf").width;
+        const cy = wmY + SHARE_HANDLE_DY - 13 * 0.36; // handle cap-height midpoint
+        const px = wmX - hw - SHARE_PFP_GAP - SHARE_PFP_D;
+        x.drawImage(SHARE_PFP, px, cy - SHARE_PFP_D / 2, SHARE_PFP_D, SHARE_PFP_D);
+      }
 
       const items = [
         { name: "ACCUMULATION", range: "", color: "#0CD7F1" },
