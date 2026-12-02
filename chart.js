@@ -1573,28 +1573,29 @@
 
       const items = [];
       if (ST.showAcc !== false) items.push({ name: "ACCUMULATION", range: "", color: "#0CD7F1" });
-      items.push({ name: "NEUTRAL", range: "", color: "#e6e8eb" });
       if (ST.showDist !== false) items.push({ name: "DISTRIBUTION", range: "", color: "#ff9800" });
-      const keySize = 15, itemGap = 28, rangeCol = "#c9ced6";
-      const widths = items.map(function (it) {
-        F(700, keySize);
-        const nw = x.measureText(it.name).width;
-        F(600, keySize);
-        return { nw: nw, rw: x.measureText(it.range).width, w: nw + x.measureText(it.range).width };
-      });
-      let total = 0;
-      widths.forEach(function (w, i) { total += w.w + (i ? itemGap : 0); });
-      const isPrice = mode === "price" && ST.kind !== "rsi";
-      const botY = meta.B;
-      // Same row as the Price-view SMA legend (share Multiple also uses that band).
-      const y = botY + ST.yr + 32 + SHARE_KEY_SHIFT + (isPrice ? PRICE_LEGEND_DY : 0);
-      let cx = (meta.L + meta.Rx) / 2 - total / 2;
-      items.forEach(function (it, i) {
-        F(700, keySize); Tx(it.name, cx, y, it.color);
-        cx += widths[i].nw;
-        F(600, keySize); Tx(it.range, cx, y, rangeCol);
-        cx += widths[i].rw + itemGap;
-      });
+      if (items.length) {
+        const keySize = 15, itemGap = 40, rangeCol = "#c9ced6";
+        const widths = items.map(function (it) {
+          F(700, keySize);
+          const nw = x.measureText(it.name).width;
+          F(600, keySize);
+          return { nw: nw, rw: x.measureText(it.range).width, w: nw + x.measureText(it.range).width };
+        });
+        let total = 0;
+        widths.forEach(function (w, i) { total += w.w + (i ? itemGap : 0); });
+        const isPrice = mode === "price" && ST.kind !== "rsi";
+        const botY = meta.B;
+        // Same row as the Price-view SMA legend (share Multiple also uses that band).
+        const y = botY + ST.yr + 32 + SHARE_KEY_SHIFT + (isPrice ? PRICE_LEGEND_DY : 0);
+        let cx = (meta.L + meta.Rx) / 2 - total / 2;
+        items.forEach(function (it, i) {
+          F(700, keySize); Tx(it.name, cx, y, it.color);
+          cx += widths[i].nw;
+          F(600, keySize); Tx(it.range, cx, y, rangeCol);
+          cx += widths[i].rw + itemGap;
+        });
+      }
     }
 
     function renderShareCanvas(mode, tf, kind) {
