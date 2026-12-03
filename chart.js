@@ -139,7 +139,6 @@
   function zoneColor(r) { return ZONES[zoneOfR(r)].color; }
 
   const RSI_N = 14;
-  const RSI_FROM = { btc: "2010-07-19" };
   function rsiThresholds(DATA) {
     return DATA.interval === "monthly" ? { acc: 50, dist: 70 } : { acc: 35, dist: 75 };
   }
@@ -183,14 +182,10 @@
     if (D.__rsi && D.__rsi.lastPx === D.lastPx && D.__rsi.n === D.W.length) return D.__rsi.R;
     const rsi = wilderRsi(D.cl);
     let f = rsi.findIndex(function (v) { return v != null; });
-    const from = RSI_FROM[COIN.id];
-    if (from) {
-      const k = D.W.findIndex(function (b) { return b[0] >= from; });
-      if (k > f) f = k;
-    }
+    if (f < 0) f = 0;
     const th = rsiThresholds(D);
     const lastRsi = rsi[rsi.length - 1];
-    const R = { rsi: rsi, f: Math.max(0, f), lastRsi: lastRsi, th: th };
+    const R = { rsi: rsi, f: f, lastRsi: lastRsi, th: th };
     D.__rsi = { lastPx: D.lastPx, n: D.W.length, R: R };
     return R;
   }
@@ -678,9 +673,19 @@
     x.restore();
   }
 
+  // First bar plotted in this view: 200W starts at the first SMA value,
+  // RSI starts at the first valid Wilder RSI-14 reading.
+  function firstPlotIndex(DATA, kind) {
+    if (kind === "rsi") {
+      const R = getRsiSeries(DATA);
+      return (R && R.f >= 0) ? R.f : DATA.f;
+    }
+    return DATA.f;
+  }
+
   // Full time domain of a card (same span the "All" view has always shown).
-  function fullDomain(DATA) {
-    const W = DATA.W, f = DATA.f, n = W.length - 1;
+  function fullDomain(DATA, kind) {
+    const W = DATA.W, f = firstPlotIndex(DATA, kind), n = W.length - 1;
     const isMonth = DATA.interval === "monthly";
     const first = ms(W[f][0]);
     const lastEnd = isMonth ? ms(addMonthsIso(W[n][0], 1)) : ms(W[n][0]) + 7 * DAY;
@@ -929,8 +934,10 @@
     const wmY = ST.share && ST.wmY != null ? ST.wmY : ST.ty;
     F(500, ST.wm); Tx(wmText, wmX, wmY, ST.share ? INK : ST.wmc, "right");
 
-    const W = DATA.W, cl = DATA.cl, sm = DATA.sm, f = DATA.f;
-    const dom = fullDomain(DATA);
+    const W = DATA.W, cl = DATA.cl, sm = DATA.sm;
+    const fSma = DATA.f;
+    const f = isRsiOnly ? RSI.f : fSma;
+    const dom = fullDomain(DATA, kind);
     // Visible range: the full domain ("All") unless zoomed or panned.
     const zoomed = !!(ST.view && (ST.view.t0 > dom.t0 || ST.view.t1 < dom.t1));
     const tStart = zoomed ? ST.view.t0 : dom.t0;
@@ -943,24 +950,25 @@
     const hiA = DATA.hi, loA = DATA.lo;
     let lo = Infinity, hi = -Infinity;
     if (isPrice) {
-      for (let i = f; i < W.length; i++) {
+      for (let i = fSma; i < W.length; i++) {
         if (zoomed && !visible(i)) continue;
         lo = Math.min(lo, loA[i], sm[i], 2 * sm[i]);
         hi = Math.max(hi, hiA[i], sm[i], 2 * sm[i]);
       }
-    } else {
-      for (let i = f; i < W.length; i++) {
+    } else if (!isRsiOnly) {
+      for (let i = fSma; i < W.length; i++) {
         if (zoomed && !visible(i)) continue;
         lo = Math.min(lo, loA[i] / sm[i]);
         hi = Math.max(hi, hiA[i] / sm[i]);
       }
     }
-    if (!(hi > 0) || !(lo > 0)) {
+    if (!isRsiOnly && (!(hi > 0) || !(lo > 0))) {
       // Panned past the last bar: fall back to the last bar's levels.
       const i = W.length - 1;
       lo = isPrice ? Math.min(loA[i], sm[i]) : loA[i] / sm[i];
       hi = isPrice ? Math.max(hiA[i], 2 * sm[i]) : hiA[i] / sm[i];
     }
+    if (isRsiOnly) { lo = 10; hi = 100; }
     const HR = 1.15, bot = lo / HR;
     let top = hi * HR;
     const relTicks = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128];
@@ -1135,6 +1143,8 @@
       const t = ms(W[i][0]);
       const t1 = isMonth ? ms(addMonthsIso(W[i][0], 1)) : t + weekMs;
       const x0 = X(t), x1 = X(t1);
+      const s = sm[i];
+      const hasS = s != null && s > 0 && isFinite(s);
       pts.push({
         x: (x0 + x1) / 2,
         x0: x0,
@@ -1145,14 +1155,14 @@
         p: cl[i],
         lo: loA[i],
         hi: hiA[i],
-        s: sm[i],
-        r: cl[i] / sm[i],
-        rLo: loA[i] / sm[i],
-        rHi: hiA[i] / sm[i],
+        s: hasS ? s : null,
+        r: hasS ? cl[i] / s : null,
+        rLo: hasS ? loA[i] / s : null,
+        rHi: hasS ? hiA[i] / s : null,
         isPrice: isPrice,
-        yp: Yr(isPrice ? cl[i] : cl[i] / sm[i]),
-        ys: Yr(isPrice ? sm[i] : 1),
-        y2: Yr(isPrice ? 2 * sm[i] : 2),
+        yp: (!isRsiOnly && hasS) ? Yr(isPrice ? cl[i] : cl[i] / s) : null,
+        ys: (!isRsiOnly && hasS) ? Yr(isPrice ? s : 1) : null,
+        y2: (!isRsiOnly && hasS) ? Yr(isPrice ? 2 * s : 2) : null,
         rsi: RSI.rsi[i],
       });
     }
@@ -1351,7 +1361,7 @@
     // (PADW weeks / PADM months). Every zoomed view keeps the same gap as a
     // share of the visible span, so the live bar never sits on the edge.
     function edgeInfo(DATA) {
-      const dom = fullDomain(DATA);
+      const dom = fullDomain(DATA, KIND);
       const W = DATA.W, n = W.length - 1;
       const lastEnd = DATA.interval === "monthly" ? ms(addMonthsIso(W[n][0], 1)) : ms(W[n][0]) + 7 * DAY;
       const padFrac = (dom.t1 - lastEnd) / (dom.t1 - dom.t0);
@@ -1855,7 +1865,7 @@
     }
     function curView() {
       const DATA = activeData();
-      return resolveView(DATA) || fullDomain(DATA);
+      return resolveView(DATA) || fullDomain(DATA, KIND);
     }
     function setCustom(v) {
       const c = clampView(v, activeData());
