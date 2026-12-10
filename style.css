@@ -5,6 +5,7 @@
   --ink: #f2f1ec;
   --muted: #8a919c;
   --ax: #b0b6bf;
+  --sub: #c3cad3;
   --line: #2c333d;
   --btn: #1c222b;
   --blue: #0CD7F1;
@@ -70,7 +71,7 @@ html, body {
   font-size: 21px;
   line-height: 1.35;
   font-weight: 500;
-  color: #c3cad3;
+  color: var(--sub);
   letter-spacing: -0.01em;
 }
 .site-header { position: relative; z-index: 30; }
@@ -205,7 +206,7 @@ html, body {
   font-size: 44px;
   line-height: 1.12;
   letter-spacing: -0.03em;
-  color: var(--ax);
+  color: var(--sub);
   text-wrap: pretty;
 }
 .topline .n { color: var(--blue); }
