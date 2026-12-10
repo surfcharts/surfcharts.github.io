@@ -205,7 +205,7 @@ html, body {
   font-size: 44px;
   line-height: 1.12;
   letter-spacing: -0.03em;
-  color: var(--muted);
+  color: var(--ax);
   text-wrap: pretty;
 }
 .topline .n { color: var(--blue); }
