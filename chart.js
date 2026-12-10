@@ -97,7 +97,8 @@
   const SHARE = Q.get("share") === "1" || Q.get("cache") === "1";
   // Chart state lives in the URL (coin, view, tf, style, range or from/to),
   // so a copied link opens the same chart. Old ?mode=price links still work.
-  const START = (Q.get("view") || "").toLowerCase() === "regular" || Q.get("mode") === "price" ? "price" : "relative";
+  // Regular is the default view; ?view=multiple (or old ?mode=relative) opens Multiple.
+  const START = (Q.get("view") || "").toLowerCase() === "multiple" || Q.get("mode") === "relative" ? "relative" : "price";
   const START_TF = Q.get("tf") === "monthly" ? "monthly" : "weekly";
   const START_STYLE = Q.get("style") === "line" ? "line" : "candle";
   const START_RANGE = (function () {
@@ -1240,7 +1241,7 @@
         const P = new URLSearchParams(location.search);
         ["coin", "ind", "kind", "view", "mode", "tf", "style", "range", "from", "to"].forEach(function (k) { P.delete(k); });
         if (COIN.id !== "btc") P.set("coin", COIN.id);
-        if (MODE === "price") P.set("view", "regular");
+        if (MODE === "relative") P.set("view", "multiple");
         if (TF === "monthly") P.set("tf", "monthly");
         if (STYLE === "line") P.set("style", "line");
         if (RANGE === "1y" || RANGE === "4y") P.set("range", RANGE);
@@ -1456,8 +1457,8 @@
     group.addEventListener("keydown", function (e) {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown" && e.key !== "Home" && e.key !== "End") return;
       e.preventDefault();
-      if (e.key === "Home") return setMode("relative", { focus: true });
-      if (e.key === "End") return setMode("price", { focus: true });
+      if (e.key === "Home") return setMode("price", { focus: true });
+      if (e.key === "End") return setMode("relative", { focus: true });
       setMode(MODE === "relative" ? "price" : "relative", { focus: true });
     });
     if (groupTf) {
