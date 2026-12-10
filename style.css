@@ -10,7 +10,7 @@
   --blue: #0CD7F1;
   --paddle: #0CD7F1;
   --ride: #e6e8eb;
-  --kick: #ff9800;
+  --kick: #FF9800;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -257,8 +257,8 @@ html, body {
   margin-bottom: 12px;
 }
 .toolbar .toggle { justify-self: start; }
-.toolbar .toggle-tf { justify-self: center; }
-.toolbar .share { justify-self: end; }
+.toolbar .toggle-tf { justify-self: start; grid-column: 1; }
+.toolbar .share { justify-self: end; grid-column: 3; }
 .toggle {
   display: inline-flex;
   border: 1px solid var(--line);
@@ -440,7 +440,7 @@ body.share-only .share-target .stage { border-radius: 0; }
   .card { margin-bottom: 28px; }
   .toolbar {
     margin-bottom: 10px;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 6px;
   }
   .toggle button, .share {
@@ -448,18 +448,6 @@ body.share-only .share-target .stage { border-radius: 0; }
     min-height: 36px;
     padding: 6px 8px;
     font-size: 12px;
-  }
-  /* If the row is too tight, wrap the timeframe under the others, still centred. */
-  @media (max-width: 360px) {
-    /* Two tidy rows: view toggle and Share on top, timeframe below, all left-aligned. */
-    .toolbar { grid-template-columns: 1fr auto; }
-    .toolbar .toggle { grid-row: 1; grid-column: 1; }
-    .toolbar .share { grid-row: 1; grid-column: 2; }
-    .toolbar .toggle-tf {
-      grid-row: 2;
-      grid-column: 1 / -1;
-      justify-self: start;
-    }
   }
   .info-howto p { font-size: 14px; }
   .note { font-size: 12px; }
@@ -518,13 +506,8 @@ body.share-only .wave-line { display: none; }
 .zc{display:flex;flex-direction:column;gap:4px}
 .zc>span:first-child{font-weight:700}
 .zr{white-space:nowrap}
-@media (max-width:420px){.zcols{grid-template-columns:auto auto auto;justify-content:space-between;gap:6px}.zc>span:first-child{font-size:11px}.zr{font-size:11px;white-space:normal}}
-#info-rsi .zr{line-height:1.4}
-#info-rsi .zcols{column-gap:24px}
-@media (max-width:420px){
-  #info-rsi .zcols{gap:12px 16px}
-  #info-rsi .zr{white-space:nowrap;line-height:1.45}
-}
+/* How it works: three zones in three columns at every width (measured: they fit side by side from 320px up). */
+@media (max-width:420px){.zcols{grid-template-columns:auto auto auto;justify-content:space-between;gap:6px}.zc>span:first-child{font-size:11px}.zr{font-size:11px;white-space:nowrap}}
 .info .disclaimer{font-size:16px;margin-top:6px;color:var(--ax)}
 @media (max-width:720px){.info .disclaimer{font-size:15px}}
 @media (max-width:360px){.info .disclaimer{font-size:14px}}
@@ -576,21 +559,22 @@ body.share-only .xhair { display: none; }
 body.share-only .chart-src { display: none; }
 
 
-/* 200W | RSI switch and clickable zone legend */
-.tools-left { display: flex; gap: 8px; align-items: center; }
+/* Clickable zone legend */
+/* One gap between toggle groups on a row (Multiple/Regular and Candle/Line). */
+:root { --toggle-gap: 12px; }
+.tools-left { display: flex; gap: var(--toggle-gap); align-items: center; }
+.chart-tools { gap: var(--toggle-gap); }
 .chart-tools .toggle-range { margin-left: auto; }
-.card.is-rsi .tools-left { display: none; }
-.toggle-kind button { white-space: nowrap; }
 .chart-tools > *, .tools-left > * { flex-shrink: 0; }
-@media (max-width: 480px) {
-  .tools-left { gap: 6px; }
+/* Keep the 12px group gap: trim button padding instead, so row 2 fits from ~381px up. */
+@media (max-width: 420px) {
+  .chart-tools .toggle.toggle-sm button { padding: 4px 8px; }
 }
 @media (max-width: 380px) {
   .chart-tools .toggle.toggle-sm button { padding: 4px 6px; }
 }
 @media (max-width: 340px) {
   .chart-tools .toggle.toggle-sm button { padding: 4px 4px; font-size: 11px; }
-  .tools-left { gap: 5px; }
 }
 
 .zone-legend {
@@ -609,20 +593,12 @@ body.share-only .chart-src { display: none; }
   padding: 4px 10px;
   font: 700 12.5px/1 var(--font, system-ui, -apple-system, sans-serif);
   letter-spacing: 0.04em;
-  cursor: pointer;
+  cursor: default;
   white-space: nowrap;
-  transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.zl-btn:hover { background: rgba(255, 255, 255, 0.04); }
-.zl-btn:focus-visible { outline: 2px solid #8a919c; outline-offset: 2px; }
 .zl-acc { color: #0CD7F1; border-color: rgba(12, 215, 241, 0.28); }
-.zl-dist { color: #ff9800; border-color: rgba(255, 152, 0, 0.28); }
-.zl-btn[aria-pressed="false"] {
-  color: #6b7583;
-  border-color: rgba(107, 117, 131, 0.22);
-  opacity: 0.5;
-  text-decoration: line-through;
-}
+.zl-dist { color: #FF9800; border-color: rgba(255, 152, 0, 0.28); }
+.zl-fair { color: #E6E8EB; border-color: rgba(230, 232, 235, 0.28); }
 @media (max-width: 480px) {
   .zone-legend { gap: 24px; padding: 4px 8px 12px; }
   .zl-btn { padding: 4px 8px; font-size: 11px; }

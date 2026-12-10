@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BTC 200W · SurfCharts</title>
-  <meta name="description" content="Free charts of BTC, other coins and crypto market caps versus their 200-week SMA, split into three zones: accumulation, neutral and distribution.">
+  <meta name="description" content="Free charts of BTC, LTC and DOGE versus their 200-week SMA, split into three valuation zones: Steal, Fair and Pricey.">
   <link rel="icon" href="favicon.ico?v=2" sizes="16x16 32x32 48x48">
   <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png?v=2" sizes="32x32" type="image/png">
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SurfCharts">
   <meta property="og:title" content="SurfCharts · Crypto value zones, simplified.">
-  <meta property="og:description" content="Free charts of BTC, other coins and crypto market caps versus their 200-week SMA, split into three zones: accumulation, neutral and distribution.">
+  <meta property="og:description" content="Free charts of BTC, LTC and DOGE versus their 200-week SMA, split into three valuation zones: Steal, Fair and Pricey.">
   <meta property="og:url" content="https://surfcharts.github.io/">
   <meta property="og:image" content="https://surfcharts.github.io/og-image.png?v=2">
   <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@_CryptoSurf">
   <meta name="twitter:title" content="SurfCharts · Crypto value zones, simplified.">
-  <meta name="twitter:description" content="Free charts of BTC, other coins and crypto market caps versus their 200-week SMA, split into three zones: accumulation, neutral and distribution.">
+  <meta name="twitter:description" content="Free charts of BTC, LTC and DOGE versus their 200-week SMA, split into three valuation zones: Steal, Fair and Pricey.">
   <meta name="twitter:image" content="https://surfcharts.github.io/og-image.png?v=2">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -32,7 +32,7 @@
         <a class="logo" href="index.html">SurfCharts</a>
         <p class="tagline" id="tagline">Crypto value zones, simplified.</p>
       </div>
-      <nav class="coin-nav" aria-label="Choose coin or market cap">
+      <nav class="coin-nav" aria-label="Choose coin">
         <button type="button" class="coin-dd-btn" id="coin-dd-btn"
                 aria-haspopup="menu" aria-expanded="false" aria-controls="coin-dd">BTC</button>
         <div class="coin-dd" id="coin-dd" hidden role="menu" aria-labelledby="coin-dd-btn">
@@ -41,14 +41,6 @@
             <a href="index.html" data-coin="btc" role="menuitem">BTC</a>
             <a href="index.html?coin=ltc" data-coin="ltc" role="menuitem">LTC</a>
             <a href="index.html?coin=doge" data-coin="doge" role="menuitem">DOGE</a>
-            <a href="index.html?coin=eth" data-coin="eth" role="menuitem">ETH</a>
-          </div>
-          <div class="coin-dd-group" role="group" aria-labelledby="coin-dd-caps">
-            <div class="coin-dd-label" id="coin-dd-caps">Market caps</div>
-            <a href="index.html?coin=totales" data-coin="totales" role="menuitem">TOTALES</a>
-            <a href="index.html?coin=total2es" data-coin="total2es" role="menuitem">TOTAL2ES</a>
-            <a href="index.html?coin=total3es" data-coin="total3es" role="menuitem">TOTAL3ES</a>
-            <a href="index.html?coin=others" data-coin="others" role="menuitem">OTHERS</a>
           </div>
         </div>
       </nav>
@@ -77,10 +69,6 @@
 
     <section class="card" data-card="200w">
       <div class="toolbar">
-        <div class="toggle toggle-kind" role="radiogroup" aria-label="Indicator">
-          <button type="button" role="radio" aria-checked="true" data-kind="200w">200W</button>
-          <button type="button" role="radio" aria-checked="false" data-kind="rsi">RSI</button>
-        </div>
         <div class="toggle toggle-tf" role="radiogroup" aria-label="Timeframe">
           <button type="button" role="radio" aria-checked="true" data-tf="weekly">Weekly</button>
           <button type="button" role="radio" aria-checked="false" data-tf="monthly">Monthly</button>
@@ -106,9 +94,10 @@
       </div>
       <div class="stage">
         <canvas width="2400" height="1350" role="img" aria-label="BTC versus 200-week SMA, weekly, multiple view"></canvas>
-        <div class="zone-legend" role="group" aria-label="Toggle zones">
-          <button type="button" class="zl-btn zl-acc" data-zone="acc" aria-pressed="true">ACCUMULATION</button>
-          <button type="button" class="zl-btn zl-dist" data-zone="dist" aria-pressed="true">DISTRIBUTION</button>
+        <div class="zone-legend">
+          <span class="zl-btn zl-acc">STEAL</span>
+          <span class="zl-btn zl-fair">FAIR</span>
+          <span class="zl-btn zl-dist">PRICEY</span>
         </div>
       </div>
       <p class="chart-src" id="chart-src" hidden></p>
@@ -119,29 +108,15 @@
         <h2>How it works</h2>
         <p id="howto-lead">Zones are set by where the chart sits versus its <span class="nowrap">200-week</span> SMA:</p>
         <div class="zcols">
-          <div class="zc"><span class="z-paddle">ACCUMULATION</span><span class="zr">≤ 1× 200W SMA</span></div>
-          <div class="zc"><span class="z-ride">NEUTRAL</span><span class="zr">1× – 2× 200W SMA</span></div>
-          <div class="zc"><span class="z-kick">DISTRIBUTION</span><span class="zr">≥ 2× 200W SMA</span></div>
+          <div class="zc"><span class="z-paddle">STEAL</span><span class="zr">≤ 1× 200W SMA</span></div>
+          <div class="zc"><span class="z-ride">FAIR</span><span class="zr">1× – 2× 200W SMA</span></div>
+          <div class="zc"><span class="z-kick">PRICEY</span><span class="zr">≥ 2× 200W SMA</span></div>
         </div>
         <h2 class="sub">Why the 200W SMA?</h2>
         <p>The 200W SMA is the average weekly close of roughly the last 4 years. It filters out short-term swings and works as a slow long-term mean.</p>
         <p>Historically, most major cycle lows have traded at or below it.</p>
         <h2 class="sub">Important notes</h2>
         <p>A zone can last months or years. Use this for <span class="nowrap">long-term</span> context, not predictions.</p>
-        <p class="disclaimer">Not financial advice. For entertainment purposes only.</p>
-      </div>
-      <div class="info-howto" id="info-rsi" hidden>
-        <h2>How it works</h2>
-        <p>Zones are set by the <span class="nowrap">14-period</span> RSI on the chosen timeframe:</p>
-        <div class="zcols">
-          <div class="zc"><span class="z-paddle">ACCUMULATION</span><span class="zr">≤ 35 weekly<br>≤ 50 monthly</span></div>
-          <div class="zc"><span class="z-ride">NEUTRAL</span><span class="zr">In between</span></div>
-          <div class="zc"><span class="z-kick">DISTRIBUTION</span><span class="zr">≥ 75 weekly<br>≥ 70 monthly</span></div>
-        </div>
-        <h2 class="sub">What is the RSI?</h2>
-        <p>RSI 14 measures how strongly price has been moving up versus down on a 0–100 scale, smoothed over 14 weekly or monthly closes. It shows when a move is running hot or washed out, not when it will turn.</p>
-        <h2 class="sub">Important notes</h2>
-        <p>The RSI can stay in a zone for a long time. Use this for <span class="nowrap">long-term</span> context, not predictions.</p>
         <p class="disclaimer">Not financial advice. For entertainment purposes only.</p>
       </div>
     </section>
