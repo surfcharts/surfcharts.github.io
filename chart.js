@@ -31,7 +31,7 @@
     paddle: { id: "paddle", name: ZONE_NAMES.paddle.name, headlineLead: ZONE_NAMES.paddle.headlineLead, headlineTail: ZONE_NAMES.paddle.headlineTail, color: "#0CD7F1",
       range: "below 1\u00d7", gloss: "build while it's quiet",
       action: "DCA in" },
-    ride:   { id: "ride",   name: ZONE_NAMES.ride.name, headlineLead: ZONE_NAMES.ride.headlineLead, headlineTail: ZONE_NAMES.ride.headlineTail, color: "#A9B0B8",
+    ride:   { id: "ride",   name: ZONE_NAMES.ride.name, headlineLead: ZONE_NAMES.ride.headlineLead, headlineTail: ZONE_NAMES.ride.headlineTail, color: "#E6E8EB",
       range: "1\u00d7\u20132\u00d7", gloss: "stay in, keep the plan",
       action: "HODL" },
     kick:   { id: "kick",   name: ZONE_NAMES.kick.name, headlineLead: ZONE_NAMES.kick.headlineLead, headlineTail: ZONE_NAMES.kick.headlineTail, color: "#FF9800",
