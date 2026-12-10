@@ -1,6 +1,6 @@
 /* Coin vs 200W SMA — three zones: Steal / Fair / Pricey (see ZONE_NAMES).
-   Weekly or monthly high-low bars (real OHLC from CRYPTO:BTCUSD), Relative / Price and Weekly / Monthly toggles. Live Bitstamp USD
-   (no key), falling back to Kraken, then Coinbase, then the cached close. On-page mobile: CSS
+   Weekly or monthly high-low bars (real OHLC from CRYPTO:BTCUSD), Relative / Price and Weekly / Monthly toggles. Live Kraken USD
+   (no key), falling back to Coinbase Exchange, then the cached close. On-page mobile: CSS
    width + DPR backing store. Share PNG is the 1200-wide desktop
    card; height grows slightly for header-to-plot gap. Live-dot
    radius equals the line width (CSS/layout px, then multiplied
@@ -69,25 +69,21 @@
   };
   const DAY = 864e5, PADW = 43, PADM = 10, MOBILE_MAX = 720;
   const LEFT_BARS = 3; // small margin before the first bar, in bars
-  const BS = "https://www.bitstamp.net/api/v2/ticker/";
   const KK = "https://api.kraken.com/0/public/Ticker?pair=";
   const CB = "https://api.exchange.coinbase.com/products/";
   const COIN_DEFS = {
     btc:  { id: "btc",  name: "BTC",  data: "data/btc-weekly.json",
             monthly: "data/btc-monthly.json",
-            unit: "Price", liveUrl: BS + "btcusd", liveSrc: "Bitstamp BTCUSD",
-            liveFallback: KK + "XBTUSD", liveFallbackSrc: "Kraken XBTUSD",
-            liveFallback2: CB + "BTC-USD/ticker", liveFallback2Src: "Coinbase BTC-USD" },
+            unit: "Price", liveUrl: KK + "XBTUSD", liveSrc: "Kraken XBTUSD",
+            liveFallback: CB + "BTC-USD/ticker", liveFallbackSrc: "Coinbase BTC-USD" },
     ltc:  { id: "ltc",  name: "LTC",  data: "data/ltc-weekly.json",
             monthly: "data/ltc-monthly.json",
-            unit: "Price", liveUrl: BS + "ltcusd", liveSrc: "Bitstamp LTCUSD",
-            liveFallback: KK + "LTCUSD", liveFallbackSrc: "Kraken LTCUSD",
-            liveFallback2: CB + "LTC-USD/ticker", liveFallback2Src: "Coinbase LTC-USD" },
+            unit: "Price", liveUrl: KK + "LTCUSD", liveSrc: "Kraken LTCUSD",
+            liveFallback: CB + "LTC-USD/ticker", liveFallbackSrc: "Coinbase LTC-USD" },
     doge: { id: "doge", name: "DOGE", data: "data/doge-weekly.json",
             monthly: "data/doge-monthly.json",
-            unit: "Price", liveUrl: BS + "dogeusd", liveSrc: "Bitstamp DOGEUSD",
-            liveFallback: KK + "XDGUSD", liveFallbackSrc: "Kraken XDGUSD",
-            liveFallback2: CB + "DOGE-USD/ticker", liveFallback2Src: "Coinbase DOGE-USD" },
+            unit: "Price", liveUrl: KK + "XDGUSD", liveSrc: "Kraken XDGUSD",
+            liveFallback: CB + "DOGE-USD/ticker", liveFallbackSrc: "Coinbase DOGE-USD" },
   };
 
   const Q = new URLSearchParams(location.search);
@@ -103,14 +99,15 @@
   const START_STYLE = Q.get("style") === "line" ? "line" : "candle";
   const START_RANGE = (function () {
     const r = (Q.get("range") || "").toLowerCase();
-    if (r === "1y" || r === "4y") return { range: r };
+    if (r === "1y" || r === "all") return { range: r };
     const iso = /^\d{4}-\d{2}-\d{2}$/;
     const a = Q.get("from"), b = Q.get("to");
     if (a && b && iso.test(a) && iso.test(b)) {
       const t0 = Date.parse(a + "T00:00:00Z"), t1 = Date.parse(b + "T00:00:00Z");
       if (isFinite(t0) && isFinite(t1) && t1 > t0) return { range: "custom", view: { t0: t0, t1: t1 } };
     }
-    return { range: "all" };
+    // 4Y is the default range; ?range=all (or ?range=1y) opens the others.
+    return { range: "4y" };
   })();
   const SHARE_CARD = (Q.get("card") || "").toLowerCase();
 
@@ -242,9 +239,8 @@
     return NaN;
   }
 
-  // Bitstamp's CDN often drops CORS on cache:"no-store" (that mode can
-  // trigger a preflight) and on URLs with a trailing slash. Bust the
-  // cache with a query param instead. Kraken / Coinbase keep no-store.
+  // Kraken / Coinbase use cache:"no-store"; bust=true would add a query
+  // param instead (kept for compatibility with the fetch call below).
   function fetchTicker(url, source, bust) {
     const ac = new AbortController();
     const t = setTimeout(function () { ac.abort(); }, 5000);
@@ -267,13 +263,10 @@
   function fetchLive() {
     if (!LIVE_URL) return Promise.resolve(null);
     const steps = [
-      { url: LIVE_URL, source: LIVE_SRC, bust: LIVE_URL.indexOf("bitstamp.net") !== -1 },
+      { url: LIVE_URL, source: LIVE_SRC, bust: false },
     ];
     if (COIN.liveFallback) {
       steps.push({ url: COIN.liveFallback, source: COIN.liveFallbackSrc || "Kraken", bust: false });
-    }
-    if (COIN.liveFallback2) {
-      steps.push({ url: COIN.liveFallback2, source: COIN.liveFallback2Src || "Coinbase", bust: false });
     }
     let p = fetchTicker(steps[0].url, steps[0].source, steps[0].bust);
     for (let i = 1; i < steps.length; i++) {
@@ -1244,7 +1237,7 @@
         if (MODE === "relative") P.set("view", "multiple");
         if (TF === "monthly") P.set("tf", "monthly");
         if (STYLE === "line") P.set("style", "line");
-        if (RANGE === "1y" || RANGE === "4y") P.set("range", RANGE);
+        if (RANGE === "1y" || RANGE === "all") P.set("range", RANGE);
         else if (RANGE === "custom" && VIEW) {
           const iso = function (t) { return new Date(t).toISOString().slice(0, 10); };
           P.set("from", iso(VIEW.t0));
