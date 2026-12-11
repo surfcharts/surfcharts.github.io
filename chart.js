@@ -1065,7 +1065,9 @@
         [def.smaLabel, fv(smaV), INK],
         [ratioLab, mult.toFixed(2) + "x", zCol],
       ];
-      const cw = (Wd - 2 * Pd) / 3;
+      // Candle view: DEEPEST and WEEKS/MONTHS <= 200W SMA follow PRICE / 200W.
+      const candle = ST.style !== "line" && DATA.sm && DATA.lo && DATA.f >= 0;
+      const cw = (Wd - 2 * Pd) / (candle && !ST.mobile ? 5 : 3);
       nums.forEach(function (q, jj) {
         F(400, ST.ml); Tx(q[0], Pd + jj * cw, ST.ny + ST.mly, ST.mlc);
         F(800, ST.mv); Tx(q[1], Pd + jj * cw, ST.ny + ST.mvy, q[2]);
@@ -1075,6 +1077,36 @@
       const multW = x.measureText(nums[2][1]).width;
       F(700, Math.round(ST.mv * 0.62));
       Tx(pctTxt, Pd + 2 * cw + multW + (ST.mobile ? 5 : 10), ST.ny + ST.mvy, zCol);
+
+      if (candle) {
+        const CY = "#0CD7F1", gap = ST.mobile ? 5 : 10, small = Math.round(ST.mv * 0.62);
+        let N = 0, M = 0, deep = Infinity;
+        for (let i = DATA.f; i < DATA.W.length; i++) {
+          const s = DATA.sm[i];
+          if (s == null || !(s > 0)) continue;
+          M++;
+          if (DATA.lo[i] <= s) N++;
+          if (DATA.lo[i] / s < deep) deep = DATA.lo[i] / s;
+        }
+        const dp = (deep - 1) * 100;
+        const deepTxt = (dp < 0 ? "\u2212" : "") + Math.abs(dp).toFixed(1) + "%";
+        const belowLab = (DATA.interval === "monthly" ? "MONTHS" : "WEEKS") + " \u2264 200W SMA";
+        const nTxt = String(N), ofTxt = " of " + M;
+        const shTxt = "(" + (M ? (100 * N / M).toFixed(1) : "0.0") + "%)";
+        // Desktop: columns 4 and 5. Mobile: a second row under the three cells.
+        const ny2 = ST.mobile ? ST.ny + 50 : ST.ny;
+        const x0 = ST.mobile ? Pd : Pd + 3 * cw;
+        const x1 = ST.mobile ? Pd + cw : Pd + 4 * cw;
+        F(400, ST.ml); Tx("DEEPEST", x0, ny2 + ST.mly, ST.mlc);
+        F(800, ST.mv); Tx(deepTxt, x0, ny2 + ST.mvy, INK);
+        F(400, ST.ml); Tx(belowLab, x1, ny2 + ST.mly, ST.mlc);
+        F(800, ST.mv); Tx(nTxt, x1, ny2 + ST.mvy, CY);
+        const nW = x.measureText(nTxt).width;
+        Tx(ofTxt, x1 + nW, ny2 + ST.mvy, INK);
+        const ofW = x.measureText(ofTxt).width;
+        F(700, small);
+        Tx(shTxt, x1 + nW + ofW + gap, ny2 + ST.mvy, CY);
+      }
     }
 
     return {
@@ -1156,7 +1188,12 @@
     function displayLayout(mode) {
       if (SHARE) return desktopLayout(mode);
       const cssW = stage && stage.clientWidth ? stage.clientWidth : (window.innerWidth || SHARE_W);
-      if (cssW < MOBILE_MAX) return mobileLayout(cssW, mode);
+      if (cssW < MOBILE_MAX) {
+        const ml = mobileLayout(cssW, mode);
+        // Candle view adds a second metrics row (DEEPEST, WEEKS/MONTHS <= 200W SMA).
+        if (STYLE !== "line") ml.H += 50;
+        return ml;
+      }
       const layout = desktopLayout(mode);
       layout.ty -= PRICE_TITLE_DY;
       return layout;
