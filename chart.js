@@ -1066,7 +1066,7 @@
         [ratioLab, mult.toFixed(2) + "x", zCol],
       ];
       // Candle view: DEEPEST and WEEKS/MONTHS <= 200W SMA follow PRICE / 200W.
-      const candle = ST.style !== "line" && DATA.sm && DATA.lo && DATA.f >= 0;
+      const candle = ST.style !== "line" && !!ST.stats && DATA.sm && DATA.lo && DATA.f >= 0;
       const cw = (Wd - 2 * Pd) / (candle && !ST.mobile ? 5 : 3);
       nums.forEach(function (q, jj) {
         F(400, ST.ml); Tx(q[0], Pd + jj * cw, ST.ny + ST.mly, ST.mlc);
@@ -1159,6 +1159,9 @@
     // Chart style (candle = the zone-split high-low bars), visible range
     // ("all", "1y", "4y" or "custom" with VIEW in ms) and crosshair state.
     let STYLE = START_STYLE;
+    let STATS = false; // Stats toggle (candle view only): adds DEEPEST and WEEKS/MONTHS <= 200W SMA.
+    const statsBtn = root.querySelector("[data-stats]");
+    const statsGroup = root.querySelector(".toggle-stats");
     let RANGE = START_RANGE.range;
     let VIEW = START_RANGE.view || null;
     let META = null, LAYOUT = null;
@@ -1191,7 +1194,7 @@
       if (cssW < MOBILE_MAX) {
         const ml = mobileLayout(cssW, mode);
         // Candle view adds a second metrics row (DEEPEST, WEEKS/MONTHS <= 200W SMA).
-        if (STYLE !== "line") ml.H += 50;
+        if (STYLE !== "line" && STATS) ml.H += 50;
         return ml;
       }
       const layout = desktopLayout(mode);
@@ -1248,6 +1251,7 @@
       const DATA = activeData();
       layout.view = resolveView(DATA);
       layout.style = STYLE;
+      layout.stats = STATS;
       const meta = drawInto(x, mode, layout, DATA, def);
       META = meta; LAYOUT = layout;
       drawOverlay();
@@ -1302,6 +1306,8 @@
           b.setAttribute("aria-checked", b.getAttribute("data-style") === STYLE ? "true" : "false");
         });
       }
+      if (statsGroup) statsGroup.hidden = STYLE === "line";
+      if (statsBtn) statsBtn.setAttribute("aria-pressed", STATS ? "true" : "false");
       if (groupRange) {
         groupRange.querySelectorAll("[data-range]").forEach(function (b) {
           b.setAttribute("aria-checked", b.getAttribute("data-range") === RANGE ? "true" : "false");
@@ -1419,6 +1425,7 @@
       const layout = desktopLayout(mode);
       layout.view = resolveView(DATA);
       layout.style = STYLE;
+      layout.stats = STATS;
       // Same plot bottom as Price, so the zone key gets a clear row under the years.
       if (mode !== "price") layout.B = 488;
       layout.share = true;
@@ -1527,6 +1534,7 @@
       });
     }
     bindRadio(groupStyle, "data-style", setStyle, ["candle", "line"]);
+    if (statsBtn) statsBtn.addEventListener("click", function () { STATS = !STATS; syncToggles(); draw(MODE); });
     bindRadio(groupRange, "data-range", setRange, ["1y", "4y", "all"]);
 
     // ---- Crosshair overlay (on-page only; Share renders off-screen) ----

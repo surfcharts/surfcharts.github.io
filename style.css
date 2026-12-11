@@ -524,6 +524,11 @@ body.share-only .wave-line { display: none; }
   margin: -2px 0 10px;
 }
 .card.is-short .chart-tools { display: none; }
+/* Stats toggle: candle view only, off by default. On = same look as a selected segment. */
+.toggle-stats button[aria-pressed="true"] { color: var(--ink); background: var(--btn); }
+.toggle-stats[hidden] { display: none; }
+/* With the Stats toggle, the range group drops to a second line only where the row cannot fit (below ~420px). */
+.chart-tools { flex-wrap: wrap; row-gap: 8px; }
 .toggle.toggle-sm button {
   min-width: 0;
   min-height: 30px;
