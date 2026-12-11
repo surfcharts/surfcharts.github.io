@@ -99,15 +99,15 @@
   const START_STYLE = Q.get("style") === "line" ? "line" : "candle";
   const START_RANGE = (function () {
     const r = (Q.get("range") || "").toLowerCase();
-    if (r === "1y" || r === "all") return { range: r };
+    if (r === "1y" || r === "4y" || r === "all") return { range: r };
     const iso = /^\d{4}-\d{2}-\d{2}$/;
     const a = Q.get("from"), b = Q.get("to");
     if (a && b && iso.test(a) && iso.test(b)) {
       const t0 = Date.parse(a + "T00:00:00Z"), t1 = Date.parse(b + "T00:00:00Z");
       if (isFinite(t0) && isFinite(t1) && t1 > t0) return { range: "custom", view: { t0: t0, t1: t1 } };
     }
-    // 4Y is the default range; ?range=all (or ?range=1y) opens the others.
-    return { range: "4y" };
+    // All is the default range; ?range=4y (or ?range=1y) opens the others.
+    return { range: "all" };
   })();
   const SHARE_CARD = (Q.get("card") || "").toLowerCase();
 
@@ -1273,7 +1273,7 @@
         if (MODE === "relative") P.set("view", "multiple");
         if (TF === "monthly") P.set("tf", "monthly");
         if (STYLE === "line") P.set("style", "line");
-        if (RANGE === "1y" || RANGE === "all") P.set("range", RANGE);
+        if (RANGE === "1y" || RANGE === "4y") P.set("range", RANGE);
         else if (RANGE === "custom" && VIEW) {
           const iso = function (t) { return new Date(t).toISOString().slice(0, 10); };
           P.set("from", iso(VIEW.t0));
