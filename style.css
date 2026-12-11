@@ -619,5 +619,5 @@ body.share-only .zone-legend { display: none; }
   .toolbar .toggle button { padding: 6px 6.5px; font-size: 11px; }
   .toolbar .share { padding: 6px 8px; font-size: 11px; }
 }
-.zcols .zl-btn{justify-self:start}
+.zcols .zl-btn{align-self:flex-start}
 @media (max-width:340px){.zcols .zc>.zl-btn{font-size:10.5px}}
