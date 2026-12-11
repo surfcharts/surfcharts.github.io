@@ -1147,10 +1147,10 @@
     if (zoneLegend) {
       const ba = zoneLegend.querySelector(".zl-acc");
       const bd = zoneLegend.querySelector(".zl-dist");
-      if (ba) ba.textContent = ZONES.paddle.name.toUpperCase();
-      if (bd) bd.textContent = ZONES.kick.name.toUpperCase();
+      if (ba) ba.textContent = "\u2264 200W SMA";
+      if (bd) bd.textContent = "\u2265 2x 200W SMA";
       const bf = zoneLegend.querySelector(".zl-fair");
-      if (bf) bf.textContent = ZONES.ride.name.toUpperCase();
+      if (bf) bf.textContent = "1x\u20132x 200W SMA";
     }
     const shareBtn = root.querySelector(".share");
     let MODE = START;
@@ -1256,8 +1256,7 @@
         "aria-label",
         (mode === "price" ? def.ariaPrice : def.ariaRel) +
           ", " + tfWord + " high-low bars. " + (COIN.unit === "Market cap" ? "Market cap " : "Price ") + fv(DATA.lastPx) + ", " + def.smaLabel + " " + fv(DATA.lastSma) +
-          ", " + (DATA.lastPx / DATA.lastSma).toFixed(2) + " times, " +
-          ZONES[zoneOfR(DATA.lastPx / DATA.lastSma)].name + "."
+          ", " + (DATA.lastPx / DATA.lastSma).toFixed(2) + " times."
       );
       return meta;
     }
@@ -1386,9 +1385,9 @@
       }
 
       const items = [];
-      items.push({ name: ZONES.paddle.name.toUpperCase(), range: "", color: ZONES.paddle.color });
-      items.push({ name: ZONES.ride.name.toUpperCase(), range: "", color: ZONES.ride.color });
-      items.push({ name: ZONES.kick.name.toUpperCase(), range: "", color: ZONES.kick.color });
+      items.push({ name: "\u2264 200W SMA", range: "", color: ZONES.paddle.color });
+      items.push({ name: "1x\u20132x 200W SMA", range: "", color: ZONES.ride.color });
+      items.push({ name: "\u2265 2x 200W SMA", range: "", color: ZONES.kick.color });
       if (items.length) {
         const keySize = 15, itemGap = 40, rangeCol = "#c9ced6";
         const widths = items.map(function (it) {
@@ -1898,12 +1897,7 @@
     const mo = SHARED.monthly;
     const unitLower = COIN.unit === "Market cap" ? "market cap" : "price";
     const unitLabel = COIN.unit === "Market cap" ? "Market cap" : "Price";
-    // How it works zone labels come from ZONE_NAMES (via ZONES).
-    [[".z-paddle", "paddle"], [".z-ride", "ride"], [".z-kick", "kick"]].forEach(function (q) {
-      document.querySelectorAll("#info-200w " + q[0]).forEach(function (el) {
-        el.textContent = ZONES[q[1]].name.toUpperCase();
-      });
-    });
+
     const tag = document.getElementById("tagline");
     if (tag) {
       tag.textContent = "Crypto value zones, simplified.";
@@ -1920,12 +1914,14 @@
       if (d.insufficient) {
         h.textContent = COIN.name + " does not have enough history for the 200-week average yet.";
       } else {
-        // Headline: "{TICKER} {headlineLead} {name}{headlineTail}", only the
-        // zone name coloured. Same text on both timeframes (weekly close).
-        const z = ZONES[d.liveZone];
-        h.innerHTML = COIN.name + " " + z.headlineLead + " " +
-          '<span class="zone' + (z.name.indexOf(" ") < 0 ? " nowrap" : "") + '" style="color:' + z.color + '">' + z.name + "</span>" +
-          z.headlineTail;
+        // Headline: "{TICKER} is {X}% below/above the 200W SMA". Only the %
+        // is coloured: cyan below the SMA, neutral #E6E8EB at or above.
+        // Same % and rounding as the PRICE / 200W cell (pctText).
+        const mult = d.lastPx / d.lastSma;
+        const below = pctOf(mult) < 0;
+        h.innerHTML = COIN.name + " is " +
+          '<span class="hpct" style="color:' + (below ? "#0CD7F1" : "#E6E8EB") + '">' + pctText(mult) + "</span>" +
+          (below ? " below" : " above") + " the 200W SMA";
       }
     }
     window.__PAGE = {
