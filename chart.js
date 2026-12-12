@@ -1928,7 +1928,7 @@
         const mult = d.lastPx / d.lastSma;
         const below = pctOf(mult) < 0;
         h.innerHTML = COIN.name + " is " +
-          '<span class="hpct" style="color:' + (below ? "#0CD7F1" : "#E6E8EB") + '">' + pctText(mult) + "</span>" +
+          '<span class="hpct" style="color:' + (below ? "#0CD7F1" : "#E6E8EB") + '">' + Math.abs(pctOf(mult)) + "%</span>" +
           (below ? " below" : " above") + " the 200W SMA";
       }
     }
