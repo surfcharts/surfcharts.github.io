@@ -706,6 +706,17 @@
   }
   var HIT = 24;
   function hitTest(px, py) {
+    // Trend endpoints of ANY trend line (selected or not) take priority over body hits, so the first
+    // press on an endpoint selects the line and drags only that endpoint.
+    var eb = null, ed = HIT;
+    S.drawings.forEach(function (d) {
+      if (d.type !== "t") return;
+      ["a", "b"].forEach(function (k) {
+        var dd = Math.hypot(px - GEO.X(d[k].t), py - GEO.Y(d[k].p));
+        if (dd <= ed) { ed = dd; eb = { id: d.id, k: k }; }
+      });
+    });
+    if (eb) return eb;
     var hs = handles(GEO);
     for (var i = 0; i < hs.length; i++) if (Math.hypot(px - hs[i].x, py - hs[i].y) <= HIT) return { id: S.sel, k: hs[i].k };
     var best = null, bd = HIT;
