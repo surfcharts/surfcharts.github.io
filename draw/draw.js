@@ -28,13 +28,14 @@
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
   var SHARE_W = 1200, SHARE_H = 900, SHARE_D = 2;
-  var PFP_D = 34, PFP_GAP = 10;
   var PFP = new Image();
   PFP.onload = function () { render(); };
-  PFP.src = "cryptosurf-pfp.png";
+  PFP.src = "../cryptosurf-pfp.png"; // the main site's Share PNG logo
+  // Lockup copied from chart.js drawShareExtras: 22 CSS px, 7 px gap, drawn unclipped.
+  var PFP_D_MAIN = 22, PFP_GAP_MAIN = 7;
 
   function coinDef(id) { for (var i = 0; i < COINS.length; i++) if (COINS[i].id === id) return COINS[i]; return null; }
-  var S = { coin: "btc", tf: "weekly", style: "candle", n: 200, mult: 2, tool: "select", sel: null, pending: null, drawings: [], view: null };
+  var S = { coin: "btc", tf: "weekly", style: "candle", n: 200, mult: 2, tool: null, sel: null, pending: null, drawings: [], view: null }; // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
   var GEO = null, LAST = null, LASTSHARE = null;
@@ -337,14 +338,13 @@
   }
 
   // ---------------------------------------------------------------- render
-  function lockup(x, G, F, Tx, rightX, baseY, size, col) {
-    F(500, size);
+  function lockup(x, G, F, Tx, rightX, baseY, col) {
+    F(500, 13);
     Tx("@_CryptoSurf", rightX, baseY, col, "right");
     if (PFP.complete && PFP.naturalWidth) {
-      var hw = x.measureText("@_CryptoSurf").width, cy = baseY - 0.727 * size / 2;
-      var px0 = rightX - hw - PFP_GAP - PFP_D;
-      x.save(); x.beginPath(); x.arc(px0 + PFP_D / 2, cy, PFP_D / 2, 0, Math.PI * 2); x.clip();
-      x.drawImage(PFP, px0, cy - PFP_D / 2, PFP_D, PFP_D); x.restore();
+      var hw = x.measureText("@_CryptoSurf").width;
+      var cy = baseY - 13 * 0.36; // handle cap-height midpoint, as chart.js
+      x.drawImage(PFP, rightX - hw - PFP_GAP_MAIN - PFP_D_MAIN, cy - PFP_D_MAIN / 2, PFP_D_MAIN, PFP_D_MAIN);
     }
   }
   function draw(x, G, D, opts) {
@@ -359,7 +359,7 @@
     var tw = x.measureText(cd.name).width;
     F(500, G.share ? 18 : (G.mob ? 11 : 14));
     Tx(S.tf === "monthly" ? "Monthly" : "Weekly", G.Pd + tw + (G.share ? 14 : 8), ty, WMC);
-    lockup(x, G, F, Tx, G.share ? G.W - 52 : G.W - G.Pd, ty, G.share ? 20 : (G.mob ? 12 : 15), G.share ? INK : WMC);
+    lockup(x, G, F, Tx, G.share ? G.W - 56 : G.R, G.share ? ty - Math.round((36 - 20) * 0.75) + 26 : ty, G.share ? WMC : WMC);
 
     // Price grid.
     F(400, G.fs);
@@ -465,12 +465,15 @@
     document.getElementById("mult-dn").disabled = S.mult <= MULT_MIN;
     document.getElementById("mult-up").disabled = S.mult >= MULT_MAX;
     document.getElementById("coin").value = S.coin;
-    [["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["g-sma", "sma", String(S.n)], ["g-tool", "tool", S.tool]].forEach(function (g) {
+    [["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["g-sma", "sma", String(S.n)]].forEach(function (g) {
       document.querySelectorAll("#" + g[0] + " [data-" + g[1] + "]").forEach(function (b) {
         b.setAttribute("aria-checked", b.getAttribute("data-" + g[1]) === g[2] ? "true" : "false");
       });
     });
-    cv.style.cursor = S.tool === "select" ? "default" : "crosshair";
+    document.querySelectorAll("#g-tool [data-tool]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
+    });
+    cv.style.cursor = S.tool ? "crosshair" : "default";
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
@@ -521,7 +524,7 @@
     }
     if (nPtrs() > 2) return;
     down = { x: p.x, y: p.y, id: e.pointerId };
-    if (S.tool !== "select") return;
+    if (S.tool) return;
     var h = hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
@@ -574,7 +577,7 @@
     var wasPan = pan && pan.moved;
     pan = null;
     if (wasPan || !tap) return;
-    if (S.tool === "select") {
+    if (!S.tool) {
       // Tap on empty chart: deselect; a second quick tap resets zoom and pan.
       var now = Date.now();
       if (lastTap && now - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; resetView(); return; }
@@ -586,12 +589,12 @@
     var pt = { t: GEO.iX(p.x), p: GEO.iY(p.y) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p };
-      S.drawings.push(d); S.sel = d.id; S.tool = "select"; save();
+      S.drawings.push(d); S.sel = d.id; S.tool = null; save();
     } else if (S.tool === "t") {
       if (!S.pending) S.pending = pt;
       else {
         var d2 = { id: uid(), type: "t", a: S.pending, b: pt };
-        S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = "select"; save();
+        S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; save();
       }
     }
     render();
@@ -632,7 +635,7 @@
   onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; render(); });
   onGroup("g-style", "style", function (s) { S.style = s; render(); });
   onGroup("g-sma", "sma", function (n) { S.n = +n; render(); });
-  onGroup("g-tool", "tool", function (t) { S.tool = t; S.pending = null; if (t !== "select") S.sel = null; render(); });
+  onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; if (S.tool) S.sel = null; render(); });
   document.getElementById("mult-dn").addEventListener("click", function () { S.mult = Math.max(MULT_MIN, S.mult - 1); render(); });
   document.getElementById("mult-up").addEventListener("click", function () { S.mult = Math.min(MULT_MAX, S.mult + 1); render(); });
   document.getElementById("b-del").addEventListener("click", deleteSelected);
