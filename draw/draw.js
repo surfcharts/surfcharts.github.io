@@ -458,7 +458,7 @@
       zw = w0 + gap + w1;
       // Same placement in Regular and Multiple (the SMA items' width is reserved either way).
       var lo = G.L + smaW + minGap, hi = G.W - G.Pd - zw;
-      zx = (G.L + G.R) / 2 - zw / 2 + (G.R - G.L) * 0.05;
+      zx = (G.L + G.R) / 2 - zw / 2; // zone group centred on the plot
       zx = Math.min(zx, hi); zx = Math.max(zx, lo);
     }
     measure();
