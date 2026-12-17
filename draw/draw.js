@@ -39,7 +39,7 @@
   var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: 200, mult: 1, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null }; // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-  var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null
+  var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null; HOVERY: cursor y (CSS px) or null for the horizontal line
 
   function key(c) { return "surfcharts.draw.v1." + c; }
   function load(c) {
@@ -530,7 +530,35 @@
     GEO = scales(G, D);
     LAST = draw(ctx, GEO, D, { ui: true, dpr: dpr });
     LAST.hover = drawHover(ctx, GEO, D);
+    drawCrossH(ctx, GEO);
+    drawPreview(ctx, GEO); // drawing preview sits on top of the crosshair
     syncUi();
+  }
+  // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
+  function drawPreviewIn(x, G, isRel) {
+    if (!PREVIEW || isRel || !inPlot(PREVIEW)) return;
+    x.save();
+    x.lineCap = "round";
+    if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, DRAW_C, G.mob ? 1.75 : 2, G.mob ? [3, 3] : [5, 4]);
+    else if (S.tool === "t" && S.pending) dashed(x, function () { x.moveTo(G.X(S.pending.t), G.Y(S.pending.p)); x.lineTo(PREVIEW.x, PREVIEW.y); }, DRAW_C, G.mob ? 1.75 : 2, G.mob ? [3, 3] : [5, 4]);
+    x.restore();
+  }
+  function drawPreview(x, G) { drawPreviewIn(x, G, S.mode === "relative"); }
+  // Horizontal dashed crosshair line at the cursor's Y, same style as the vertical line.
+  // Idle: drawn when the dot + readout are shown. With a tool active or a line selected: lines only, at the raw cursor.
+  // Surf [t2618u]: both lines when not drawing, only the horizontal line while the Horizontal tool
+  // is active, no crosshair while the Trend tool is active.
+  function drawCrossH(x, G) {
+    if (HOVER == null || HOVERY == null || S.tool) return; // with Horizontal active, the single preview line is the horizontal cursor
+    if (hoverAllowed() && (!LAST || !LAST.hover)) return;
+    if (S.sel) return; // a selected line: unchanged, no crosshair
+    var dpr = window.devicePixelRatio || 1;
+    var cy = Math.round(HOVERY * dpr) / dpr + 0.5 / dpr;
+    if (HOVERY < G.T || HOVERY > G.B) return;
+    x.save();
+    x.strokeStyle = "rgba(201,206,214,0.55)"; x.lineWidth = 1; x.setLineDash(G.mob ? [3, 3] : [4, 4]);
+    x.beginPath(); x.moveTo(G.L, cy); x.lineTo(G.R, cy); x.stroke();
+    x.restore();
   }
   // Crosshair + dot + readout, copied from chart.js drawOverlay. Idle only: never while a
   // drawing tool is active, a trend line is half placed, or a drawing is selected.
@@ -579,10 +607,21 @@
     });
     return { t: q.t, p: q.p, s: q.s, r: q.r, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
   }
-  var hraf = 0;
-  function setHover(v) {
-    if (v === HOVER) return;
-    HOVER = v;
+  var praf = 0;
+  function setPreview(p) {
+    var v = S.tool && p && inPlot(p) ? { x: clampX(p.x), y: clampY(p.y) } : null;
+    if (!v && !PREVIEW) return;
+    if (v && PREVIEW && v.x === PREVIEW.x && v.y === PREVIEW.y) return;
+    PREVIEW = v;
+    if (praf) return;
+    praf = requestAnimationFrame(function () { praf = 0; render(); });
+  }
+  var HOVERY = null, hraf = 0;
+  function setHover(v, y) {
+    if (v == null) y = null;
+    if (y === undefined) y = HOVERY;
+    if (v === HOVER && y === HOVERY) return;
+    HOVER = v; HOVERY = y;
     if (hraf) return;
     hraf = requestAnimationFrame(function () { hraf = 0; render(); });
   }
@@ -644,6 +683,7 @@
   }
 
   // Pointer handling: draw, select/move, pan, pinch-zoom, double-tap reset.
+  var PREVIEW = null; // pointer position (CSS px) for the live dashed drawing preview, or null
   var ptrs = {}, drag = null, pan = null, pinch = null, yscale = null, down = null, lastTap = null, lpTimer = 0, touchHover = false;
   function cancelLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } }
   function nPtrs() { return Object.keys(ptrs).length; }
@@ -663,6 +703,7 @@
     if (nPtrs() > 2) return;
     yscale = null;
     down = { x: p.x, y: p.y, id: e.pointerId };
+    if (e.pointerType !== "mouse" && S.tool && inPlot(p)) setHover(p.x, p.y);
     if (onAxis(p)) { yscale = { y0: p.y, r: curY() }; return; }
     if (S.tool) return;
     var h = S.mode === "relative" ? null : hitTest(p.x, p.y);
@@ -676,22 +717,27 @@
     if (e.pointerType !== "mouse" && hoverAllowed()) {
       // Touch: hold still ~300 ms to show the crosshair, then slide to scrub. A move first pans.
       cancelLp();
+      var lp0 = down;
       lpTimer = setTimeout(function () {
         lpTimer = 0;
-        if (pan && !pan.moved && down && nPtrs() === 1) { pan = null; touchHover = true; setHover(down.x); }
+        if (pan && !pan.moved && down && nPtrs() === 1) { pan = null; touchHover = true; setHover(down.x, lp0.y); }
       }, 300);
     }
   });
   cv.addEventListener("pointermove", function (e) {
     if (!(e.pointerId in ptrs)) {
       // Mouse hover (no button down): crosshair over the plot while idle.
-      if (e.pointerType === "mouse" && GEO) { var hp = pos(e); setHover(hoverAllowed() && inPlot(hp) ? hp.x : null); }
+      if (e.pointerType === "mouse" && GEO) {
+        var hp = pos(e); setHover(inPlot(hp) ? hp.x : null, hp.y);
+        if (S.tool) setPreview(hp);
+      }
       return;
     }
     e.preventDefault();
     var p = pos(e);
     ptrs[e.pointerId] = p;
-    if (touchHover && e.pointerId === (down && down.id)) { setHover(p.x); return; }
+    if (touchHover && e.pointerId === (down && down.id)) { setHover(p.x, p.y); return; }
+    if (S.tool && e.pointerId === (down && down.id)) { setPreview(p); setHover(inPlot(p) ? p.x : null, p.y); }
     if (yscale && e.pointerId === (down && down.id)) {
       // Drag on the price axis: vertical zoom around the plot centre (down = zoom out).
       scaleY(yscale.r, Math.exp(-(p.y - yscale.y0) * 0.006));
@@ -737,10 +783,22 @@
     if (!down || e.pointerId !== down.id) return;
     cancelLp();
     if (touchHover) { touchHover = false; down = null; pan = null; setHover(null); return; }
+    var touchLike = e.pointerType !== "mouse";
     var p = pos(e), tap = Math.hypot(p.x - down.x, p.y - down.y) < 10 && e.type !== "pointercancel";
     down = null;
     if (yscale) { yscale = null; down = null; return; }
-    if (drag) { var mv = drag.moved; drag = null; if (mv) save(); render(); return; }
+    if (drag) {
+      var mv = drag.moved; drag = null;
+      if (mv) { save(); render(); return; }
+      // A click on a line selects it; it also counts as a tap, so a double-click on a line resets the view.
+      var nowS = Date.now();
+      if (lastTap && nowS - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; resetView(); return; }
+      lastTap = { t: nowS, x: p.x, y: p.y };
+      render();
+      return;
+    }
+    if (touchLike && HOVER != null) setHover(null);
+    if (touchLike) setPreview(null); // finger lifted: no live preview until the next touch
     var wasPan = pan && pan.moved;
     pan = null;
     if (wasPan || !tap) return;
@@ -756,18 +814,18 @@
     var pt = { t: GEO.iX(p.x), p: GEO.iY(p.y) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p };
-      S.drawings.push(d); S.sel = d.id; S.tool = null; save();
+      S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "t") {
       if (!S.pending) S.pending = pt;
       else {
         var d2 = { id: uid(), type: "t", a: S.pending, b: pt };
-        S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; save();
+        S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     }
     render();
   }
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) setHover(null); });
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) { setHover(null); setPreview(null); } });
   cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", function (e) {
     if (!GEO) return;
@@ -782,6 +840,7 @@
     S.sel = null; save(); render();
   }
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && (S.tool || S.pending)) { S.tool = null; S.pending = null; PREVIEW = null; render(); return; }
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     var t = e.target, tag = t && t.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || (t && t.isContentEditable)) return;
@@ -804,12 +863,13 @@
     if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; }
     S.mode = m === "relative" ? "relative" : "price";
     if (S.mode === "relative") { S.tool = null; S.sel = null; S.pending = null; }
+    PREVIEW = null;
     render();
   });
-  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; render(); });
+  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; S.pending = null; PREVIEW = null; render(); });
   onGroup("g-style", "style", function (s) { S.style = s; render(); });
   onGroup("g-sma", "sma", function (n) { S.n = +n; render(); });
-  onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; if (S.tool) S.sel = null; render(); });
+  onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; PREVIEW = null; if (S.tool) S.sel = null; render(); });
   document.getElementById("mult-dn").addEventListener("click", function () { S.mult = Math.max(MULT_MIN, S.mult - 1); render(); });
   document.getElementById("mult-up").addEventListener("click", function () { S.mult = Math.min(MULT_MAX, S.mult + 1); render(); });
   document.getElementById("b-del").addEventListener("click", deleteSelected);
@@ -818,7 +878,7 @@
   function getJson(url) { return fetch(url, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
   function setCoin(c) {
     if (!coinDef(c)) return;
-    S.coin = c; S.sel = null; S.pending = null; S.view = null; S.yv = null; S.drawings = load(c);
+    S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; S.view = null; S.yv = null; S.drawings = load(c);
     syncUi();
     if (RAW[c + "-weekly"] && RAW[c + "-monthly"]) { render(); return; }
     Promise.all([getJson("../data/" + c + "-weekly.json"), getJson("../data/" + c + "-monthly.json")]).then(function (js) {
@@ -873,6 +933,7 @@
   // QA hook (read-only helpers used by the test script).
   window.SurfDraw = {
     hover: function () { return LAST ? LAST.hover : null; },
+    preview: function () { return PREVIEW && { x: PREVIEW.x, y: PREVIEW.y, tool: S.tool, pending: !!S.pending }; },
     view2d: function () { return GEO && { t0: GEO.t0, t1: GEO.t1, l0: Math.log10(GEO.bot), l1: Math.log10(GEO.top), auto: !S.yv, autoY: GEO.autoY }; },
     state: function () { return { coin: S.coin, mode: S.mode, tf: S.tf, style: S.style, n: S.n, mult: S.mult, tool: S.tool, sel: S.sel, view: S.view && clampView(S.view, data()), drawings: JSON.parse(JSON.stringify(S.drawings)) }; },
     geo: function () { return GEO && { L: GEO.L, R: GEO.R, T: GEO.T, B: GEO.B, t0: GEO.t0, t1: GEO.t1 }; },
