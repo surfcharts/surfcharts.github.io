@@ -23,8 +23,6 @@
         <button type="button" role="radio" aria-checked="true" data-style="candle">Candle</button>
         <button type="button" role="radio" aria-checked="false" data-style="line">Line</button>
       </div>
-      <label class="sr-only" for="coin">Coin</label>
-      <select id="coin" class="select"></select>
     </div>
     <div class="bar">
       <div class="toggle" role="radiogroup" aria-label="SMA" id="g-sma">
@@ -46,6 +44,8 @@
         <button type="button" aria-pressed="false" data-tool="t">Trend<span class="wide"> line</span></button>
       </div>
       <button type="button" class="share del" id="b-del" hidden>Delete</button>
+      <label class="sr-only" for="coin">Coin</label>
+      <select id="coin" class="select"></select>
       <button type="button" class="share" id="b-share">Share PNG</button>
     </div>
     <div class="card"><canvas id="cv" aria-label="Chart with your drawings"></canvas></div>
