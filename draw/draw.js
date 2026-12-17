@@ -11,13 +11,23 @@
   // live: [primary, fallback] ticker URLs (Kraken, then Coinbase Exchange); omit for caps.
   var KK = "https://api.kraken.com/0/public/Ticker?pair=";
   var CB = "https://api.exchange.coinbase.com/products/";
+  // group: dropdown <optgroup>, in this order. fmt: "usd" ($), "cap" ($ with M/B/T), "sats" (BTC ratio
+  // shown in satoshis), "pct" (dominance %). Only USD coins fetch a live ticker.
   var COINS = [
-    { id: "btc",      name: "BTC",      unit: "Price",      live: [KK + "XBTUSD", CB + "BTC-USD/ticker"] },
-    { id: "ltc",      name: "LTC",      unit: "Price",      live: [KK + "LTCUSD", CB + "LTC-USD/ticker"] },
-    { id: "doge",     name: "DOGE",     unit: "Price",      live: [KK + "XDGUSD", CB + "DOGE-USD/ticker"] },
-    { id: "totales",  name: "TOTALES",  unit: "Market cap" },
-    { id: "total3es", name: "TOTAL3ES", unit: "Market cap" },
-    { id: "others",   name: "OTHERS",   unit: "Market cap" },
+    { id: "btc",      name: "BTC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XBTUSD", CB + "BTC-USD/ticker"] },
+    { id: "eth",      name: "ETH",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "ETHUSD", CB + "ETH-USD/ticker"] },
+    { id: "ltc",      name: "LTC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "LTCUSD", CB + "LTC-USD/ticker"] },
+    { id: "doge",     name: "DOGE",     group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XDGUSD", CB + "DOGE-USD/ticker"] },
+    { id: "totales",  name: "TOTALES",  group: "Caps",      fmt: "cap",  unit: "Market cap" },
+    { id: "total2es", name: "TOTAL2ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
+    { id: "total3es", name: "TOTAL3ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
+    { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap" },
+    { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio" },
+    { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio" },
+    { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
+    { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
+    { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance" },
+    { id: "othersd",  name: "OTHERS.D", group: "Dominance", fmt: "pct",  unit: "Dominance" },
   ];
   var SMAS = { 200: "200W", 52: "1Y", 104: "2Y", 156: "3Y", 260: "5Y" };
   var MULT_MIN = 1, MULT_MAX = 5;
@@ -143,6 +153,35 @@
     if (a >= 1) return "$" + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
     return "$" + String(+v.toPrecision(2));
   }
+  // Unit-aware value + axis formats for the selected symbol.
+  function curFmt() { var c = coinDef(S.coin); return (c && c.fmt) || "usd"; }
+  function satsVal(v) {
+    var s = v * 1e8, a = Math.abs(s);
+    if (a >= 1e6) return dec(s / 1e6, 2) + "M sats";
+    if (a >= 1000) return Math.round(s).toLocaleString("en-US") + " sats";
+    if (a >= 10) return dec(s, 1) + " sats";
+    return dec(s, 2) + " sats";
+  }
+  function pctVal(v) {
+    var a = Math.abs(v);
+    return (a >= 0.1 ? dec(v, 2) : a >= 0.01 ? dec(v, 3) : String(+v.toPrecision(2))) + "%";
+  }
+  function fmtV(v) {
+    if (v == null || !isFinite(v)) return "\u2014";
+    var f = curFmt();
+    return f === "sats" ? satsVal(v) : f === "pct" ? pctVal(v) : fv(v);
+  }
+  function tickV(v) {
+    var f = curFmt();
+    if (f === "pct") return String(+v.toPrecision(3)) + "%";
+    if (f === "sats") {
+      var s = v * 1e8, a = Math.abs(s);
+      if (a >= 1e6) return String(+(s / 1e6).toPrecision(3)) + "M";
+      if (a >= 1000) return String(+(s / 1000).toPrecision(3)) + "k";
+      return String(+s.toPrecision(3));
+    }
+    return usdTick(v);
+  }
   // Zone colour for the chosen SMA and multiple (chart.js zoneOfR with 2 -> N).
   function colorOf(r) {
     if (!(r > 0) || !isFinite(r)) return WHITE;
@@ -194,12 +233,15 @@
       sm: sm, f: f, rsi: rsiArr(mcl, RSI_N), interval: "monthly", lastPx: lp, lastSma: sm[sm.length - 1],
       smaWeekly: wc.map(function (w) { return { t: w.t, s: w.sma }; }) };
   }
+  // History shorter than the SMA: no SMA anywhere, price only (plain white, no zones). f stays a valid
+  // index (the first candle) so the default view frames the whole history.
+  function noSma(D) { if (D && D.f < 0) { D.f = 0; D.noSma = true; } return D; }
   function data() {
     var wd = weeklyData();
-    if (!wd || wd.f < 0) return null;
-    if (S.tf === "weekly") return wd;
+    if (!wd || !wd.W.length) return null;
+    if (S.tf === "weekly") return noSma(wd);
     var md = monthlyData(wd);
-    return md && md.f >= 0 ? md : null;
+    return md && md.W.length ? noSma(md) : null;
   }
   function barEnd(D, i) { return D.interval === "monthly" ? ms(addMonthsIso(D.W[i][0], 1)) : ms(D.W[i][0]) + WEEK; }
   function fullDomain(D) {
@@ -211,14 +253,14 @@
     var t0 = isM ? ms(addMonthsIso(W[f][0], -LEFT_BARS)) : first - LEFT_BARS * WEEK;
     return { t0: t0, t1: t0 + (lastEnd - t0) / (1 - rf), lastEnd: lastEnd, rf: rf };
   }
-  // Free navigation (round 9): X may zoom out to 1.5x the default span and pan so that up to
-  // FUTURE_FRAC of the visible span is empty space past the latest candle, with slack on the left.
-  var FUTURE_FRAC = 0.85, LEFT_SLACK = 0.5, MAX_OUT = 1.5;
+  // Free navigation: X may zoom out to the whole history and pan so that up to FUTURE_FRAC of the visible
+  // span is empty space past the latest candle and the first candle reaches at most mid-plot (round 16).
+  var FUTURE_FRAC = 0.85, LEFT_SLACK = 0.5;
   // Widest zoom-out: 1.5x the default span, or enough to show the whole history back to the first candle (round 15).
   function maxSpan(D) {
     var dom = fullDomain(D), isM = D.interval === "monthly";
     var whole = (dom.lastEnd - ms(D.W[0][0]) + LEFT_BARS * (isM ? 30.44 * DAY : WEEK)) / (1 - dom.rf);
-    return Math.max((dom.t1 - dom.t0) * MAX_OUT, whole * 1.25);
+    return Math.max(dom.t1 - dom.t0, whole); // full zoom-out frames the whole history (default right margin)
   }
   function clampView(v, D) {
     if (!v) return null;
@@ -228,7 +270,11 @@
     span = Math.min(span, maxSpan(D));
     // Span capped at full zoom-out: keep the view's centre (not its left edge), so more wheel-out does not drift left.
     var vt0 = want > span ? (v.t0 + v.t1) / 2 - span / 2 : v.t0;
-    var lo = Math.min(dom.t0, first - LEFT_SLACK * span), hi = dom.lastEnd + FUTURE_FRAC * span;
+    // TradingView-like: the first candle can reach at most the middle of the plot; as the view widens to the
+    // full history, the left slack shrinks to the default few bars and the right space to the default margin.
+    var full = dom.t1 - dom.t0, mx = maxSpan(D), k = mx > full ? Math.max(0, Math.min(1, (span - full) / (mx - full))) : (span >= mx ? 1 : 0);
+    var bar = isM ? 30.44 * DAY : WEEK, slack = Math.max(LEFT_BARS * bar, LEFT_SLACK * (1 - k) * span);
+    var lo = first - slack, hi = dom.lastEnd + (FUTURE_FRAC * (1 - k) + dom.rf * k) * span;
     if (hi - lo < span) lo = hi - span;
     var t0 = Math.max(lo, Math.min(vt0, hi - span));
     return { t0: t0, t1: t0 + span };
@@ -271,7 +317,7 @@
     G.B = G.T + plotH;
     // Optional RSI pane below price: same L..R and time scale, its own 0-100 Y.
     G.rsi = !!S.rsi;
-    var rGap = share ? 20 : (mob ? 10 : 16), rH = share ? 150 : (mob ? 92 : 130);
+    var rGap = share ? 20 : (mob ? 10 : 16), rH = share ? 166 : (mob ? 104 : 144);
     G.RT = G.B + rGap; G.RB = G.RT + rH;
     G.BB = G.rsi ? G.RB : G.B;                     // bottom of the bottom-most pane
     G.fs = share ? 17.5 : (mob ? 11 : 14);
@@ -298,8 +344,10 @@
     }
     var k = D.W.length - 1;
     if (!(hi > 0) || !(lo > 0)) {
-      if (S.mode === "relative") { lo = D.lo[k] / D.sm[k]; hi = D.hi[k] / D.sm[k]; }
-      else { lo = Math.min(D.lo[k], D.sm[k]); hi = Math.max(D.hi[k], S.mult * D.sm[k]); }
+      var sk = D.sm[k];
+      if (S.mode === "relative") { if (sk) { lo = D.lo[k] / sk; hi = D.hi[k] / sk; } else { lo = 0.5; hi = 2; } }
+      else if (sk) { lo = Math.min(D.lo[k], sk); hi = Math.max(D.hi[k], S.mult * sk); }
+      else { lo = D.lo[k]; hi = D.hi[k]; }
     }
     var bot = lo / 1.15, top = hi * 1.15;
     // Multiple view always shows the N x line with room above it (chart.js: 2x -> 2.4).
@@ -315,9 +363,10 @@
     G.iX = function (x) { return t0 + (x - G.L) / (G.R - G.L) * (t1 - t0); };
     G.iY = function (y) { return Math.pow(10, l1 - (y - G.T) / (G.B - G.T) * (l1 - l0)); };
     // RSI pane: linear 0..100 with a little inner padding.
-    var rp = G.share ? 8 : (G.mob ? 5 : 7);
-    G.RY = function (v) { return G.RT + rp + (100 - v) / 100 * (G.RB - G.RT - 2 * rp); };
-    G.iRY = function (y) { return 100 - (y - G.RT - rp) / (G.RB - G.RT - 2 * rp) * 100; };
+    // Top margin above RSI 100 holds the "RSI 14" label, so the line can never reach it.
+    var rp = G.share ? 8 : (G.mob ? 5 : 7), rtop = G.share ? 28 : (G.mob ? 18 : 23);
+    G.RY = function (v) { return G.RT + rtop + (100 - v) / 100 * (G.RB - G.RT - rtop - rp); };
+    G.iRY = function (y) { return 100 - (y - G.RT - rtop) / (G.RB - G.RT - rtop - rp) * 100; };
     return G;
   }
 
@@ -514,7 +563,7 @@
     x.restore();
     F(500, G.share ? 14 : (G.mob ? 10 : 11.5));
     x.textBaseline = "alphabetic";
-    Tx("RSI 14", G.L + (G.mob ? 6 : 8), G.RT + (G.share ? 20 : (G.mob ? 13 : 16)), "rgba(195,202,211,0.75)");
+    Tx("RSI 14", G.L + (G.mob ? 6 : 8), G.RT + (G.share ? 19 : (G.mob ? 12 : 15)), "rgba(195,202,211,0.75)");
   }
 
   // ---------------------------------------------------------------- render
@@ -551,10 +600,12 @@
     F(400, G.fs);
     var isRel = S.mode === "relative";
     if (!isRel) {
+      G.tickLabels = [];
       priceTicks(G).forEach(function (v) {
         var y = Math.round(G.Y(v));
+        G.tickLabels.push(tickV(v));
         x.fillStyle = GRID; x.fillRect(G.L, y, G.R - G.L, 1);
-        Tx(usdTick(v), G.L - 6, y + G.fs * 0.35, AX, "right");
+        Tx(tickV(v), G.L - 6, y + G.fs * 0.35, AX, "right");
       });
     } else {
       var rt = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128].filter(function (v) { return v >= G.bot && v <= G.top; });
@@ -639,10 +690,10 @@
       }
     }
     // Metrics row: the same 3 cells as SurfCharts.
-    var price = D.lastPx, smaV = D.lastSma, mult = price / smaV, zc = colorOf(mult);
+    var price = D.lastPx, smaV = D.lastSma, hasM = smaV > 0 && price > 0, mult = hasM ? price / smaV : NaN, zc = hasM ? colorOf(mult) : INK;
     x.fillStyle = "#2c333d"; x.fillRect(G.Pd, G.ny, G.W - 2 * G.Pd, 1);
-    var cap = cd.unit === "Market cap";
-    var nums = [[cap ? "MARKET CAP" : "PRICE", fv(price), INK], [smaL + " SMA", fv(smaV), INK], [(cap ? "CAP / " : "PRICE / ") + smaL, mult.toFixed(2) + "x", zc]];
+    var lab = { "usd": ["PRICE", "PRICE / "], "cap": ["MARKET CAP", "CAP / "], "sats": ["RATIO", "RATIO / "], "pct": ["DOMINANCE", "DOM. / "] }[curFmt()];
+    var nums = [[lab[0], fmtV(price), INK], [smaL + " SMA", fmtV(smaV), INK], [lab[1] + smaL, hasM ? mult.toFixed(2) + "x" : "\u2014", zc]];
     var cw = (G.W - 2 * G.Pd) / 3;
     nums.forEach(function (q, j) {
       F(400, G.ml); Tx(q[0], G.Pd + j * cw, G.ny + G.mly, MLC);
@@ -651,8 +702,8 @@
     F(800, G.mv);
     var mW = x.measureText(nums[2][1]).width;
     F(700, Math.round(G.mv * 0.62));
-    Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy, zc);
-    return { pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
+    if (hasM) Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy, zc);
+    return { ticks: G.tickLabels || [], nums: nums.map(function (q) { return q[1]; }), pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
 
   // ---------------------------------------------------------------- on-screen
@@ -722,7 +773,7 @@
       x.fillStyle = BG; x.fill(); x.lineWidth = mob ? 1.5 : 2; x.strokeStyle = INK; x.stroke();
     }
     var cd = coinDef(S.coin), fsz = mob ? 11 : 14, lh = mob ? 15 : 20, pad = mob ? 7 : 10;
-    var rows = [[cd.unit || "Price", fv(q.p), INK], [SMAS[S.n] + " SMA", q.s != null ? fv(q.s) : "\u2014", INK], ["Multiple", q.r != null ? q.r.toFixed(2) + "x" : "\u2014", q.r != null ? colorOf(q.r) : INK]];
+    var rows = [[cd.unit || "Price", fmtV(q.p), INK], [SMAS[S.n] + " SMA", q.s != null ? fmtV(q.s) : "\u2014", INK], ["Multiple", q.r != null ? q.r.toFixed(2) + "x" : "\u2014", q.r != null ? colorOf(q.r) : INK]];
     if (G.rsi) rows.push(["RSI", q.rsi != null ? q.rsi.toFixed(1) : "\u2014", INK]);
     var title = fmtBarDate(q.t, D.interval === "monthly");
     x.font = "600 " + fsz + "px " + FONT;
@@ -749,7 +800,7 @@
       x.textAlign = "left"; x.font = "400 " + fsz + "px " + FONT; x.fillStyle = "#a7adb6"; x.fillText(rw[0], bx + pad, ty);
       x.textAlign = "right"; x.font = "700 " + fsz + "px " + FONT; x.fillStyle = rw[2]; x.fillText(rw[1], bx + bw - pad, ty);
     });
-    return { t: q.t, p: q.p, s: q.s, r: q.r, rsi: q.rsi, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
+    return { rows: rows.map(function (rw) { return rw[0] + ": " + rw[1]; }), t: q.t, p: q.p, s: q.s, r: q.r, rsi: q.rsi, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
   }
   function setHov(p, mouse) {
     var id = null;
@@ -1053,7 +1104,12 @@
     });
   }
   var sel = document.getElementById("coin");
-  COINS.forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+  // Grouped dropdown: one <optgroup> per COINS group, in list order.
+  var og = null;
+  COINS.forEach(function (c) {
+    if (!og || og.label !== c.group) { og = document.createElement("optgroup"); og.label = c.group; sel.appendChild(og); }
+    var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; og.appendChild(o);
+  });
   sel.addEventListener("change", function () { setCoin(sel.value); });
   onGroup("g-mode", "mode", function (m) {
     if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; S.yOff = 0; }
@@ -1146,8 +1202,12 @@
     state: function () { return { rsi: S.rsi, coin: S.coin, mode: S.mode, tf: S.tf, style: S.style, n: S.n, mult: S.mult, tool: S.tool, sel: S.sel, view: S.view && clampView(S.view, data()), drawings: JSON.parse(JSON.stringify(S.drawings)) }; },
     geo: function () { return GEO && { L: GEO.L, R: GEO.R, T: GEO.T, B: GEO.B, RT: GEO.RT, RB: GEO.RB, rsi: GEO.rsi, H: GEO.H, t0: GEO.t0, t1: GEO.t1 }; },
     toScreen: function (t, p, pane) { return { x: GEO.X(t), y: pane === "rsi" ? GEO.RY(p) : GEO.Y(p) }; },
+    ticks: function () { return LAST ? LAST.ticks : []; },
+    nums: function () { return LAST ? LAST.nums : []; },
+    shareNums: function () { return LASTSHARE ? { nums: LASTSHARE.nums, ticks: LASTSHARE.ticks } : null; },
+    rsiTop: function () { return GEO && GEO.rsi ? { RT: GEO.RT, y100: GEO.RY(100), y0: GEO.RY(0), RB: GEO.RB } : null; },
     rsi: function () { var D = data(); return D && { t: D.W.map(function (b) { return b[0]; }), cl: D.cl, rsi: D.rsi }; },
-    first: function () { var D = data(); return D && { first: D.W[0][0], maStart: D.W[D.f][0] }; },
+    first: function () { var D = data(); return D && { first: D.W[0][0], maStart: D.noSma ? null : D.W[D.f][0], noSma: !!D.noSma, last: D.W[D.W.length - 1] }; },
     pieces: function () { return LAST ? LAST.pieces : []; },
     metrics: function () { return LAST && { price: LAST.price, sma: LAST.sma, mult: LAST.mult }; },
     drawColor: function () { return DRAW_C; },
