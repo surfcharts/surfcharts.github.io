@@ -25,7 +25,7 @@
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif';
   var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6";
   var SMA_C = "#8a919c", CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
-  var DRAW_C = "#ffffff";
+  var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
   var SHARE_W = 1200, SHARE_H = 900, SHARE_D = 2;
   var PFP_D = 34, PFP_GAP = 10;
@@ -37,7 +37,7 @@
   var S = { coin: "btc", tf: "weekly", style: "candle", n: 200, mult: 2, tool: "select", sel: null, pending: null, drawings: [], view: null };
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-  var GEO = null, LAST = null;
+  var GEO = null, LAST = null, LASTSHARE = null;
 
   function key(c) { return "surfcharts.draw.v1." + c; }
   function load(c) {
@@ -210,9 +210,8 @@
     G.B = G.T + plotH;
     G.fs = share ? 17.5 : (mob ? 11 : 14);
     G.yr = share ? 24 : (mob ? 15 : 21);          // year labels (moved up a little)
-    G.zly = G.B + G.yr + (share ? 34 : (mob ? 22 : 30));  // zone legend
-    G.sly = G.zly + (share ? 30 : (mob ? 19 : 26));       // SMA legend
-    G.ny = G.sly + (share ? 22 : (mob ? 14 : 20));        // metrics divider
+    G.zly = G.B + G.yr + (share ? 34 : (mob ? 22 : 30));  // one-line legend
+    G.ny = G.zly + (share ? 24 : (mob ? 15 : 22));        // metrics divider
     G.ml = share ? 16 : (mob ? 10 : 13); G.mv = share ? 30 : (mob ? 17 : 24);
     G.mly = share ? 26 : (mob ? 18 : 22); G.mvy = share ? 62 : (mob ? 38 : 50);
     G.H = share ? SHARE_H : G.ny + (mob ? 50 : 66);
@@ -384,7 +383,7 @@
     if (S.style === "line") drawLine(x, G, pts, out);
     else drawBars(x, G, pts, opts.dpr || 1, out);
     // Drawings.
-    x.lineWidth = G.mob ? 1.5 : 1.75; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
+    x.lineWidth = G.mob ? 1.75 : 2; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
     S.drawings.forEach(function (d) {
       x.beginPath();
       if (d.type === "h") { var y = G.Y(d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); }
@@ -400,25 +399,33 @@
     }
     x.restore();
 
-    // Zone legend (centred): only the two coloured items.
-    var ks = G.share ? 15 : (G.mob ? 11.5 : 14), gap = G.share ? 40 : (G.mob ? 22 : 32);
-    var items = [{ s: "\u2264 " + smaL, c: CYAN }, { s: "\u2265 " + multL + " " + smaL, c: ORANGE }];
-    F(700, ks);
-    var wd = items.map(function (it) { return x.measureText(it.s).width; });
-    var lx = (G.L + G.R) / 2 - (wd[0] + wd[1] + gap) / 2;
-    items.forEach(function (it, k) { Tx(it.s, lx, G.zly, it.c); lx += wd[k] + gap; });
-    // SMA legend (centred): solid = SMA, dashed = N x SMA.
-    var lgF = G.share ? 15 : (G.mob ? 10.5 : 13.5), segW = G.mob ? 14 : 22, segGap = G.mob ? 5 : 8, itemGap = G.mob ? 12 : 22;
+    // Legend, one centred row: zone items (cyan, orange), then solid SMA and dashed N x SMA.
+    // Shrinks gaps, then font, until it fits the card width (never wraps).
     var t1 = smaL + " SMA", t2 = multL + " " + smaL + " SMA";
-    F(500, lgF);
-    var totW = segW + segGap + x.measureText(t1).width + itemGap + segW + segGap + x.measureText(t2).width;
-    var sx = (G.L + G.R) / 2 - totW / 2, midY = G.sly - lgF * 0.33;
+    var zs = G.share ? 15 : (G.mob ? 11.5 : 14), ls = G.share ? 15 : (G.mob ? 10.5 : 13.5);
+    var gap = G.share ? 36 : (G.mob ? 14 : 28), segW = G.mob ? 14 : 22, segGap = G.mob ? 5 : 8;
+    var zItems = [{ s: "\u2264 " + smaL, c: CYAN }, { s: "\u2265 " + multL + " " + smaL, c: ORANGE }];
+    var avail = G.W - 2 * G.Pd, lay;
+    function measure() {
+      F(700, zs); var w0 = x.measureText(zItems[0].s).width, w1 = x.measureText(zItems[1].s).width;
+      F(500, ls); var w2 = x.measureText(t1).width, w3 = x.measureText(t2).width;
+      return { w: [w0, w1, segW + segGap + w2, segW + segGap + w3], tot: w0 + w1 + 2 * segW + 2 * segGap + w2 + w3 + 3 * gap };
+    }
+    lay = measure();
+    while (lay.tot > avail && gap > 8) { gap -= 1; lay = measure(); }
+    while (lay.tot > avail && zs > 8) { zs -= 0.5; ls -= 0.5; lay = measure(); }
+    var lx = G.W / 2 - lay.tot / 2, legend = [];
+    F(700, zs);
+    zItems.forEach(function (it, k) { Tx(it.s, lx, G.zly, it.c); legend.push({ s: it.s, x: lx, y: G.zly, w: lay.w[k] }); lx += lay.w[k] + gap; });
+    F(500, ls);
+    var midY = G.zly - ls * 0.33;
     x.save(); x.strokeStyle = SMA_C; x.lineWidth = G.smaw; x.lineCap = "round";
-    x.beginPath(); x.moveTo(sx, midY); x.lineTo(sx + segW, midY); x.stroke(); x.restore();
-    Tx(t1, sx + segW + segGap, G.sly, SMA_C);
-    sx += segW + segGap + x.measureText(t1).width + itemGap;
-    dashed(x, function () { x.moveTo(sx, midY); x.lineTo(sx + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
-    Tx(t2, sx + segW + segGap, G.sly, SMA_C);
+    x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
+    Tx(t1, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t1, x: lx, y: G.zly, w: lay.w[2] });
+    lx += lay.w[2] + gap;
+    var lx2 = lx;
+    dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+    Tx(t2, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t2, x: lx, y: G.zly, w: lay.w[3] });
     // Metrics row: the same 3 cells as SurfCharts.
     var price = D.lastPx, smaV = D.lastSma, mult = price / smaV, zc = colorOf(mult);
     x.fillStyle = "#2c333d"; x.fillRect(G.Pd, G.ny, G.W - 2 * G.Pd, 1);
@@ -433,7 +440,7 @@
     var mW = x.measureText(nums[2][1]).width;
     F(700, Math.round(G.mv * 0.62));
     Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy, zc);
-    return { pieces: out, price: price, sma: smaV, mult: mult };
+    return { pieces: out, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
 
   // ---------------------------------------------------------------- on-screen
@@ -651,8 +658,8 @@
     var x = off.getContext("2d");
     x.scale(SHARE_D, SHARE_D);
     var G = layout(SHARE_W, true);
-    G.ny = G.sly + 22; G.H = SHARE_H;
-    draw(x, scales(G, D), D, { ui: false, dpr: SHARE_D });
+    G.H = SHARE_H;
+    LASTSHARE = draw(x, scales(G, D), D, { ui: false, dpr: SHARE_D });
     return off;
   }
   function downloadPng() {
@@ -694,6 +701,9 @@
     pieces: function () { return LAST ? LAST.pieces : []; },
     metrics: function () { return LAST && { price: LAST.price, sma: LAST.sma, mult: LAST.mult }; },
     drawColor: function () { return DRAW_C; },
+    legend: function () { return LAST && { items: LAST.legend, fs: LAST.fs, W: LAST.W }; },
+    screenInfo: function () { return LAST && { style: LAST.style, tf: LAST.tf, t0: LAST.t0, t1: LAST.t1, n: LAST.n, m: LAST.m, nd: LAST.nd }; },
+    shareInfo: function () { return LASTSHARE && { style: LASTSHARE.style, tf: LASTSHARE.tf, t0: LASTSHARE.t0, t1: LASTSHARE.t1, n: LASTSHARE.n, m: LASTSHARE.m, nd: LASTSHARE.nd, legend: LASTSHARE.legend, W: LASTSHARE.W }; },
     shareDataUrl: function () { return shareCanvas().toDataURL("image/png"); },
     ready: function () { return !!(RAW[S.coin + "-weekly"] && RAW[S.coin + "-monthly"] && GEO); },
   };
