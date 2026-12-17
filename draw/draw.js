@@ -24,7 +24,8 @@
 
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif';
   var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6", GREY = "#c9ced6", LINE = "#6b7583";
-  var SMA_C = "#8a919c", CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
+  var SMA_C = "#8a919c", LEG_C = MLC, // = #a7adb6; legend text/samples slightly lighter so they read like the SMA lines
+    CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
   var SHARE_W = 1200, SHARE_H = 900, SHARE_D = 2;
@@ -472,14 +473,14 @@
     F(500, ls);
     var midY = G.zly - ls * 0.33, lx = G.L;
     if (!isRel) {
-      x.save(); x.strokeStyle = SMA_C; x.lineWidth = G.smaw; x.lineCap = "round";
+      x.save(); x.strokeStyle = LEG_C; x.lineWidth = G.smaw; x.lineCap = "round";
       x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
-      Tx(t1, lx + segW + segGap, G.zly, SMA_C);
+      Tx(t1, lx + segW + segGap, G.zly, LEG_C);
       legend.push({ s: t1, x: lx, y: G.zly, w: segW + segGap + x.measureText(t1).width });
       lx += segW + segGap + x.measureText(t1).width + (G.mob ? 12 : 22);
       var lx2 = lx;
-      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
-      Tx(t2, lx + segW + segGap, G.zly, SMA_C);
+      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(167,173,182,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+      Tx(t2, lx + segW + segGap, G.zly, LEG_C);
       legend.push({ s: t2, x: lx, y: G.zly, w: segW + segGap + x.measureText(t2).width });
     }
     // Metrics row: the same 3 cells as SurfCharts.
