@@ -1,0 +1,36 @@
+:root {
+  --bg: #0c0f14; --card: #12161c; --ink: #f2f1ec; --ax: #b0b6bf;
+  --line: #2c333d; --btn: #1c222b; --blue: #0CD7F1;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 16px 20px 24px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.toggle button, .toggle output, .share {
+  appearance: none; margin: 0; border: 0; background: transparent; color: var(--ax);
+  font: 600 13px/1.2 var(--font); padding: 8px 12px; min-height: 38px; cursor: pointer; white-space: nowrap;
+}
+.toggle button + button, .toggle button + output, .toggle output + button { border-left: 1px solid var(--line); }
+.toggle button[aria-checked="true"] { background: var(--btn); color: var(--ink); }
+.toggle button:disabled { color: #4a525e; cursor: default; }
+.toggle output { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; color: var(--ink); cursor: default; }
+.stepper button { min-width: 40px; font-size: 16px; }
+.share { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; margin-left: auto; }
+.toggle button:hover:not(:disabled), .share:hover { background: #1a2028; }
+.toggle button:focus-visible, .share:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.card { background: var(--card); border-radius: 12px; overflow: hidden; }
+#cv { display: block; width: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (max-width: 720px) {
+  .wrap { padding: 10px 8px 16px; }
+  .bar { gap: 6px; margin-bottom: 8px; }
+  .toggle button, .toggle output, .share { font-size: 12px; padding: 7px 8px; min-height: 36px; }
+  .toggle output { min-width: 44px; }
+  .stepper button { min-width: 34px; }
+  .wide { display: none; }
+  .card { border-radius: 8px; }
+}
+@media (max-width: 360px) {
+  .toggle button, .toggle output, .share { padding: 7px 6px; font-size: 11.5px; }
+}

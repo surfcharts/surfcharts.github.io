@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Draw · SurfCharts</title>
+  <link rel="icon" href="../favicon.svg?v=2" type="image/svg+xml">
+  <link rel="stylesheet" href="draw.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="bar">
+      <div class="toggle" role="radiogroup" aria-label="Coin" id="g-coin">
+        <button type="button" role="radio" aria-checked="true" data-coin="btc">BTC</button>
+        <button type="button" role="radio" aria-checked="false" data-coin="ltc">LTC</button>
+        <button type="button" role="radio" aria-checked="false" data-coin="doge">DOGE</button>
+      </div>
+      <div class="toggle" role="radiogroup" aria-label="SMA" id="g-sma">
+        <button type="button" role="radio" aria-checked="true" data-sma="200">200W</button>
+        <button type="button" role="radio" aria-checked="false" data-sma="52">1Y</button>
+        <button type="button" role="radio" aria-checked="false" data-sma="104">2Y</button>
+        <button type="button" role="radio" aria-checked="false" data-sma="156">3Y</button>
+        <button type="button" role="radio" aria-checked="false" data-sma="260">5Y</button>
+      </div>
+      <div class="toggle stepper" role="group" aria-label="Multiple">
+        <button type="button" id="mult-dn" aria-label="Lower multiple">&minus;</button>
+        <output id="mult-val" aria-live="polite">2x</output>
+        <button type="button" id="mult-up" aria-label="Raise multiple">+</button>
+      </div>
+    </div>
+    <div class="bar">
+      <div class="toggle" role="radiogroup" aria-label="Tool" id="g-tool">
+        <button type="button" role="radio" aria-checked="true" data-tool="select">Select</button>
+        <button type="button" role="radio" aria-checked="false" data-tool="h">Horizontal<span class="wide"> line</span></button>
+        <button type="button" role="radio" aria-checked="false" data-tool="t">Trend<span class="wide"> line</span></button>
+      </div>
+      <div class="toggle">
+        <button type="button" id="b-del" disabled>Delete</button>
+        <button type="button" id="b-undo" disabled>Undo</button>
+        <button type="button" id="b-clear" disabled>Clear</button>
+      </div>
+      <button type="button" class="share" id="b-share">Share PNG</button>
+    </div>
+    <div class="card"><canvas id="cv" aria-label="Weekly price chart with your drawings"></canvas></div>
+  </main>
+  <script src="draw.js"></script>
+</body>
+</html>
