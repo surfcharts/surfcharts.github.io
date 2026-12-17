@@ -11,11 +11,18 @@
 <body>
   <main class="wrap">
     <div class="bar">
-      <div class="toggle" role="radiogroup" aria-label="Coin" id="g-coin">
-        <button type="button" role="radio" aria-checked="true" data-coin="btc">BTC</button>
-        <button type="button" role="radio" aria-checked="false" data-coin="ltc">LTC</button>
-        <button type="button" role="radio" aria-checked="false" data-coin="doge">DOGE</button>
+      <label class="sr-only" for="coin">Coin</label>
+      <select id="coin" class="select"></select>
+      <div class="toggle" role="radiogroup" aria-label="Timeframe" id="g-tf">
+        <button type="button" role="radio" aria-checked="true" data-tf="weekly">Weekly</button>
+        <button type="button" role="radio" aria-checked="false" data-tf="monthly">Monthly</button>
       </div>
+      <div class="toggle" role="radiogroup" aria-label="Chart style" id="g-style">
+        <button type="button" role="radio" aria-checked="true" data-style="candle">Candle</button>
+        <button type="button" role="radio" aria-checked="false" data-style="line">Line</button>
+      </div>
+    </div>
+    <div class="bar">
       <div class="toggle" role="radiogroup" aria-label="SMA" id="g-sma">
         <button type="button" role="radio" aria-checked="true" data-sma="200">200W</button>
         <button type="button" role="radio" aria-checked="false" data-sma="52">1Y</button>
@@ -35,14 +42,10 @@
         <button type="button" role="radio" aria-checked="false" data-tool="h">Horizontal<span class="wide"> line</span></button>
         <button type="button" role="radio" aria-checked="false" data-tool="t">Trend<span class="wide"> line</span></button>
       </div>
-      <div class="toggle">
-        <button type="button" id="b-del" disabled>Delete</button>
-        <button type="button" id="b-undo" disabled>Undo</button>
-        <button type="button" id="b-clear" disabled>Clear</button>
-      </div>
+      <button type="button" class="share del" id="b-del" hidden>Delete</button>
       <button type="button" class="share" id="b-share">Share PNG</button>
     </div>
-    <div class="card"><canvas id="cv" aria-label="Weekly price chart with your drawings"></canvas></div>
+    <div class="card"><canvas id="cv" aria-label="Chart with your drawings"></canvas></div>
   </main>
   <script src="draw.js"></script>
 </body>
