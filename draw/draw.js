@@ -23,7 +23,7 @@
   var MULT_MIN = 2, MULT_MAX = 5;
 
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif';
-  var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6";
+  var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6", GREY = "#c9ced6", LINE = "#6b7583";
   var SMA_C = "#8a919c", CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
@@ -35,10 +35,10 @@
   var PFP_D_MAIN = 22, PFP_GAP_MAIN = 7;
 
   function coinDef(id) { for (var i = 0; i < COINS.length; i++) if (COINS[i].id === id) return COINS[i]; return null; }
-  var S = { coin: "btc", tf: "weekly", style: "candle", n: 200, mult: 2, tool: null, sel: null, pending: null, drawings: [], view: null }; // tool null = idle (no drawing tool)
+  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: 200, mult: 2, tool: null, sel: null, pending: null, drawings: [], view: null }; // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-  var GEO = null, LAST = null, LASTSHARE = null;
+  var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null
 
   function key(c) { return "surfcharts.draw.v1." + c; }
   function load(c) {
@@ -91,6 +91,16 @@
     if (p < 0) return "\u2212" + Math.abs(p) + "%";
     return "0%";
   }
+  function fmtDay(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""), mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return m ? String(+m[3]) + " " + mo[+m[2] - 1] + " " + m[1] : (iso || "");
+  }
+  function fmtBarDate(iso, monthly) {
+    if (!monthly) return fmtDay(iso);
+    var m = /^(\d{4})-(\d{2})/.exec(iso || ""), mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return m ? mo[+m[2] - 1] + " " + m[1] : iso;
+  }
+  function rTick(v) { return String(+v.toPrecision(3)) + "x"; }
   function slimTick(x, suffix) { return "$" + (Math.abs(x) >= 10 ? String(Math.round(x)) : String(+x.toPrecision(2))) + suffix; }
   function usdTick(v) {
     var a = Math.abs(v);
@@ -226,10 +236,17 @@
     for (var i = D.f; i < D.W.length; i++) {
       if (v && !(barEnd(D, i) > t0 && ms(D.W[i][0]) < t1)) continue;
       var s = D.sm[i];
-      lo = Math.min(lo, D.lo[i], s); hi = Math.max(hi, D.hi[i], s * S.mult);
+      if (S.mode === "relative") { lo = Math.min(lo, D.lo[i] / s); hi = Math.max(hi, D.hi[i] / s); }
+      else { lo = Math.min(lo, D.lo[i], s); hi = Math.max(hi, D.hi[i], s * S.mult); }
     }
-    if (!(hi > 0) || !(lo > 0)) { var k = D.W.length - 1; lo = Math.min(D.lo[k], D.sm[k]); hi = Math.max(D.hi[k], S.mult * D.sm[k]); }
+    var k = D.W.length - 1;
+    if (!(hi > 0) || !(lo > 0)) {
+      if (S.mode === "relative") { lo = D.lo[k] / D.sm[k]; hi = D.hi[k] / D.sm[k]; }
+      else { lo = Math.min(D.lo[k], D.sm[k]); hi = Math.max(D.hi[k], S.mult * D.sm[k]); }
+    }
     var bot = lo / 1.15, top = hi * 1.15;
+    // Multiple view always shows the N x line with room above it (chart.js: 2x -> 2.4).
+    if (S.mode === "relative") top = Math.max(top, S.mult * 1.2);
     var l0 = Math.log10(bot), l1 = Math.log10(top);
     G.t0 = t0; G.t1 = t1; G.zoomed = !!v; G.bot = bot; G.top = top;
     G.X = function (t) { return G.L + (t - t0) / (t1 - t0) * (G.R - G.L); };
@@ -246,7 +263,9 @@
       var be = barEnd(D, i), t = ms(D.W[i][0]);
       if (be < G.t0 - 40 * DAY || t > G.t1 + 40 * DAY) continue;
       var s = D.sm[i], x0 = G.X(t), x1 = G.X(be);
-      pts.push({ x0: x0, x1: x1, cx: (x0 + x1) / 2, s: s, r: D.cl[i] / s, rLo: D.lo[i] / s, rHi: D.hi[i] / s, yp: G.Y(D.cl[i]) });
+      var rel = S.mode === "relative";
+      pts.push({ x0: x0, x1: x1, cx: (x0 + x1) / 2, s: s, r: D.cl[i] / s, rLo: D.lo[i] / s, rHi: D.hi[i] / s, isPrice: !rel,
+        yp: G.Y(rel ? D.cl[i] / s : D.cl[i]), t: D.W[i][0], p: D.cl[i] });
     }
     return pts;
   }
@@ -265,7 +284,7 @@
       for (var k = 0; k < cuts.length - 1; k++) {
         var a = cuts[k], b = cuts[k + 1];
         if (!(b > a) && !(a === b && q.rLo === q.rHi)) continue;
-        var yA = G.Y(a * q.s), yB = G.Y(b * q.s), y = Math.min(yA, yB), h = Math.abs(yB - yA);
+        var yA = G.Y(q.isPrice ? a * q.s : a), yB = G.Y(q.isPrice ? b * q.s : b), y = Math.min(yA, yB), h = Math.abs(yB - yA);
         if (!(h > 0)) { y = snap((yA + yB) / 2) - px / 2; h = px; }
         else { var yEnd = y + h; y = snap(y); h = Math.max(px, snap(yEnd) - y); }
         var col = colorOf((a + b) / 2);
@@ -355,19 +374,43 @@
     x.textBaseline = "alphabetic";
     // Header: title + timeframe left, pfp + handle right.
     var tt = G.share ? 36 : (G.mob ? 18 : 24), ty = G.share ? 82 : (G.mob ? 34 : 48);
-    F(600, tt); Tx(cd.name, G.Pd, ty, INK);
-    var tw = x.measureText(cd.name).width;
+    var title = S.mode === "relative" ? cd.name + " vs " + smaL + " SMA" : cd.name;
+    F(600, tt); Tx(title, G.Pd, ty, INK);
+    var tw = x.measureText(title).width;
     F(500, G.share ? 18 : (G.mob ? 11 : 14));
     Tx(S.tf === "monthly" ? "Monthly" : "Weekly", G.Pd + tw + (G.share ? 14 : 8), ty, WMC);
     lockup(x, G, F, Tx, G.share ? G.W - 56 : G.R, G.share ? ty - Math.round((36 - 20) * 0.75) + 26 : ty, G.share ? WMC : WMC);
 
-    // Price grid.
+    // Price grid (Regular) or multiple grid with the 1x line and dashed N x line (Multiple, as chart.js).
     F(400, G.fs);
-    priceTicks(G).forEach(function (v) {
-      var y = Math.round(G.Y(v));
-      x.fillStyle = GRID; x.fillRect(G.L, y, G.R - G.L, 1);
-      Tx(usdTick(v), G.L - 6, y + G.fs * 0.35, AX, "right");
-    });
+    var isRel = S.mode === "relative";
+    if (!isRel) {
+      priceTicks(G).forEach(function (v) {
+        var y = Math.round(G.Y(v));
+        x.fillStyle = GRID; x.fillRect(G.L, y, G.R - G.L, 1);
+        Tx(usdTick(v), G.L - 6, y + G.fs * 0.35, AX, "right");
+      });
+    } else {
+      var rt = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128].filter(function (v) { return v >= G.bot && v <= G.top; });
+      if (G.mob) rt = rt.filter(function (v) { return { 0.5: 1, 1: 1, 2: 1, 4: 1, 16: 1 }[v]; });
+      if (G.zoomed && rt.length < 3) {
+        var fine = [0.375, 0.75, 1.5, 3, 6, 12, 24, 48, 96, 0.6, 0.7, 0.8, 0.9, 1.25, 1.75, 2.5, 3.5, 5, 7].filter(function (v) { return v >= G.bot && v <= G.top; });
+        rt = rt.concat(fine).sort(function (a, b) { return a - b; });
+        var lastY = null, mp = G.mob ? 22 : 34;
+        rt = rt.filter(function (v) { var y = G.Y(v); if (v !== 1 && lastY != null && Math.abs(lastY - y) < mp) return false; lastY = y; return true; });
+      }
+      rt.forEach(function (v) {
+        var y = Math.round(G.Y(v)), is1 = v === 1, isN = v === S.mult;
+        if (is1) { x.fillStyle = LINE; x.fillRect(G.L, y, G.R - G.L, 1); }
+        else if (!isN) { x.fillStyle = GRID; x.fillRect(G.L, y, G.R - G.L, 1); }
+        Tx(rTick(v), G.L - 6, y + G.fs * 0.35, is1 || isN ? GREY : AX, "right");
+      });
+      var yN = G.Y(S.mult);
+      if (yN >= G.T - 1 && yN <= G.B + 1) {
+        dashed(x, function () { x.moveTo(G.L, yN); x.lineTo(G.R, yN); }, "rgba(107,117,131,0.72)", G.mob ? 1 : 1.25, G.mob ? [3, 3] : [5, 4]);
+        if (rt.indexOf(S.mult) < 0) Tx(S.mult + "x", G.L - 6, yN + G.fs * 0.35, GREY, "right");
+      }
+    }
     timeTicks(x, G, Tx);
 
     var pts = buildPts(G, D), out = [];
@@ -376,21 +419,23 @@
     // SMA (solid) and N x SMA (dashed); monthly draws the weekly SMA, as chart.js does.
     var lp = D.smaWeekly ? D.smaWeekly.map(function (q) { return { x: G.X(q.t + 3.5 * DAY), s: q.s }; })
       : pts.map(function (q) { return { x: q.cx, s: q.s }; });
-    x.lineJoin = "round"; x.lineCap = "round"; x.strokeStyle = SMA_C; x.lineWidth = G.smaw;
-    x.beginPath(); lp.forEach(function (q, k) { k ? x.lineTo(q.x, G.Y(q.s)) : x.moveTo(q.x, G.Y(q.s)); }); x.stroke();
-    dashed(x, function () { lp.forEach(function (q, k) { var y = G.Y(q.s * S.mult); k ? x.lineTo(q.x, y) : x.moveTo(q.x, y); }); },
-      "rgba(107,117,131,0.85)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+    if (!isRel) {
+      x.lineJoin = "round"; x.lineCap = "round"; x.strokeStyle = SMA_C; x.lineWidth = G.smaw;
+      x.beginPath(); lp.forEach(function (q, k) { k ? x.lineTo(q.x, G.Y(q.s)) : x.moveTo(q.x, G.Y(q.s)); }); x.stroke();
+      dashed(x, function () { lp.forEach(function (q, k) { var y = G.Y(q.s * S.mult); k ? x.lineTo(q.x, y) : x.moveTo(q.x, y); }); },
+        "rgba(107,117,131,0.85)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+    }
     if (S.style === "line") drawLine(x, G, pts, out);
     else drawBars(x, G, pts, opts.dpr || 1, out);
     // Drawings.
     x.lineWidth = G.mob ? 1.75 : 2; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
-    S.drawings.forEach(function (d) {
+    (isRel ? [] : S.drawings).forEach(function (d) {
       x.beginPath();
       if (d.type === "h") { var y = G.Y(d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); }
       else { x.moveTo(G.X(d.a.t), G.Y(d.a.p)); x.lineTo(G.X(d.b.t), G.Y(d.b.p)); }
       x.stroke();
     });
-    if (opts.ui) {
+    if (opts.ui && !isRel) {
       handles(G).forEach(function (h) {
         x.beginPath(); x.arc(h.x, h.y, G.mob ? 7 : 6, 0, Math.PI * 2);
         x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = INK; x.stroke();
@@ -409,6 +454,7 @@
     function measure() {
       F(700, zs); var w0 = x.measureText(zItems[0].s).width, w1 = x.measureText(zItems[1].s).width;
       F(500, ls); var w2 = x.measureText(t1).width, w3 = x.measureText(t2).width;
+      if (isRel) return { w: [w0, w1], tot: w0 + w1 + gap };
       return { w: [w0, w1, segW + segGap + w2, segW + segGap + w3], tot: w0 + w1 + 2 * segW + 2 * segGap + w2 + w3 + 3 * gap };
     }
     lay = measure();
@@ -419,6 +465,7 @@
     zItems.forEach(function (it, k) { Tx(it.s, lx, G.zly, it.c); legend.push({ s: it.s, x: lx, y: G.zly, w: lay.w[k] }); lx += lay.w[k] + gap; });
     F(500, ls);
     var midY = G.zly - ls * 0.33;
+    if (!isRel) {
     x.save(); x.strokeStyle = SMA_C; x.lineWidth = G.smaw; x.lineCap = "round";
     x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
     Tx(t1, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t1, x: lx, y: G.zly, w: lay.w[2] });
@@ -426,6 +473,7 @@
     var lx2 = lx;
     dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
     Tx(t2, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t2, x: lx, y: G.zly, w: lay.w[3] });
+    }
     // Metrics row: the same 3 cells as SurfCharts.
     var price = D.lastPx, smaV = D.lastSma, mult = price / smaV, zc = colorOf(mult);
     x.fillStyle = "#2c333d"; x.fillRect(G.Pd, G.ny, G.W - 2 * G.Pd, 1);
@@ -440,7 +488,7 @@
     var mW = x.measureText(nums[2][1]).width;
     F(700, Math.round(G.mv * 0.62));
     Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy, zc);
-    return { pieces: out, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
+    return { pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
 
   // ---------------------------------------------------------------- on-screen
@@ -457,15 +505,72 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     GEO = scales(G, D);
     LAST = draw(ctx, GEO, D, { ui: true, dpr: dpr });
+    LAST.hover = drawHover(ctx, GEO, D);
     syncUi();
   }
+  // Crosshair + dot + readout, copied from chart.js drawOverlay. Idle only: never while a
+  // drawing tool is active, a trend line is half placed, or a drawing is selected.
+  function hoverAllowed() { return !S.tool && !S.sel && !S.pending; }
+  function drawHover(x, G, D) {
+    if (HOVER == null || !hoverAllowed() || !LAST || !LAST.pts.length) return null;
+    var q = null, bd = Infinity;
+    LAST.pts.forEach(function (p) { if (p.cx < G.L - 0.5 || p.cx > G.R + 0.5) return; var d = Math.abs(p.cx - HOVER); if (d < bd) { bd = d; q = p; } });
+    if (!q) return null;
+    var dpr = window.devicePixelRatio || 1, mob = G.mob;
+    var cx = Math.round(q.cx * dpr) / dpr + 0.5 / dpr;
+    x.save();
+    x.strokeStyle = "rgba(201,206,214,0.55)"; x.lineWidth = 1; x.setLineDash(mob ? [3, 3] : [4, 4]);
+    x.beginPath(); x.moveTo(cx, G.T); x.lineTo(cx, G.B); x.stroke();
+    x.restore();
+    if (q.yp >= G.T && q.yp <= G.B) {
+      x.beginPath(); x.arc(q.cx, q.yp, mob ? 3 : 4, 0, Math.PI * 2);
+      x.fillStyle = BG; x.fill(); x.lineWidth = mob ? 1.5 : 2; x.strokeStyle = INK; x.stroke();
+    }
+    var cd = coinDef(S.coin), fsz = mob ? 11 : 14, lh = mob ? 15 : 20, pad = mob ? 7 : 10;
+    var rows = [[cd.unit || "Price", fv(q.p), INK], [SMAS[S.n] + " SMA", fv(q.s), INK], ["Multiple", q.r.toFixed(2) + "x", colorOf(q.r)]];
+    var title = fmtBarDate(q.t, D.interval === "monthly");
+    x.font = "600 " + fsz + "px " + FONT;
+    var lw = x.measureText(title).width, vw = 0, kw = 0;
+    rows.forEach(function (rw) {
+      x.font = "400 " + fsz + "px " + FONT; kw = Math.max(kw, x.measureText(rw[0]).width);
+      x.font = "700 " + fsz + "px " + FONT; vw = Math.max(vw, x.measureText(rw[1]).width);
+    });
+    var gap = mob ? 10 : 16, bw = Math.ceil(Math.max(lw, kw + gap + vw) + pad * 2);
+    var bh = Math.ceil(pad * 2 + lh * (rows.length + 1) - (lh - fsz) + 2), off = mob ? 10 : 14;
+    var bx = q.cx + off;
+    if (bx + bw > G.R) bx = q.cx - off - bw;
+    if (bx < G.L) bx = Math.min(G.R - bw, G.L + 2);
+    var by = G.T + (mob ? 4 : 8);
+    x.fillStyle = "rgba(18,22,28,0.94)"; x.strokeStyle = "#2c333d"; x.lineWidth = 1;
+    x.beginPath();
+    if (x.roundRect) x.roundRect(bx + 0.5, by + 0.5, bw, bh, 6); else x.rect(bx + 0.5, by + 0.5, bw, bh);
+    x.fill(); x.stroke();
+    x.textBaseline = "alphabetic";
+    var ty = by + pad + fsz;
+    x.textAlign = "left"; x.font = "600 " + fsz + "px " + FONT; x.fillStyle = INK; x.fillText(title, bx + pad, ty);
+    rows.forEach(function (rw) {
+      ty += lh;
+      x.textAlign = "left"; x.font = "400 " + fsz + "px " + FONT; x.fillStyle = "#a7adb6"; x.fillText(rw[0], bx + pad, ty);
+      x.textAlign = "right"; x.font = "700 " + fsz + "px " + FONT; x.fillStyle = rw[2]; x.fillText(rw[1], bx + bw - pad, ty);
+    });
+    return { t: q.t, p: q.p, s: q.s, r: q.r, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
+  }
+  var hraf = 0;
+  function setHover(v) {
+    if (v === HOVER) return;
+    HOVER = v;
+    if (hraf) return;
+    hraf = requestAnimationFrame(function () { hraf = 0; render(); });
+  }
   function syncUi() {
-    document.getElementById("b-del").hidden = !S.sel;
+    var rel = S.mode === "relative";
+    document.getElementById("b-del").hidden = !S.sel || rel;
+    document.getElementById("g-tool").hidden = rel;
     document.getElementById("mult-val").textContent = S.mult + "x";
     document.getElementById("mult-dn").disabled = S.mult <= MULT_MIN;
     document.getElementById("mult-up").disabled = S.mult >= MULT_MAX;
     document.getElementById("coin").value = S.coin;
-    [["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["g-sma", "sma", String(S.n)]].forEach(function (g) {
+    [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["g-sma", "sma", String(S.n)]].forEach(function (g) {
       document.querySelectorAll("#" + g[0] + " [data-" + g[1] + "]").forEach(function (b) {
         b.setAttribute("aria-checked", b.getAttribute("data-" + g[1]) === g[2] ? "true" : "false");
       });
@@ -507,7 +612,8 @@
   function resetView() { S.view = null; render(); }
 
   // Pointer handling: draw, select/move, pan, pinch-zoom, double-tap reset.
-  var ptrs = {}, drag = null, pan = null, pinch = null, down = null, lastTap = null;
+  var ptrs = {}, drag = null, pan = null, pinch = null, down = null, lastTap = null, lpTimer = 0, touchHover = false;
+  function cancelLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } }
   function nPtrs() { return Object.keys(ptrs).length; }
   cv.addEventListener("pointerdown", function (e) {
     if (!GEO) return;
@@ -519,13 +625,13 @@
       // Second finger: pinch zoom around the midpoint (cancels a pan or a pending tap).
       var k = Object.keys(ptrs), a = ptrs[k[0]], b = ptrs[k[1]];
       pinch = { d: Math.max(20, Math.abs(a.x - b.x)), mt: GEO.iX((a.x + b.x) / 2), v: curView(), frac: ((a.x + b.x) / 2 - GEO.L) / (GEO.R - GEO.L) };
-      pan = null; drag = null; down = null;
+      pan = null; drag = null; down = null; cancelLp(); touchHover = false; setHover(null);
       return;
     }
     if (nPtrs() > 2) return;
     down = { x: p.x, y: p.y, id: e.pointerId };
     if (S.tool) return;
-    var h = hitTest(p.x, p.y);
+    var h = S.mode === "relative" ? null : hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
       drag = { k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selected())), moved: false };
@@ -533,12 +639,25 @@
       return;
     }
     pan = { x0: p.x, v: curView(), moved: false };
+    if (e.pointerType !== "mouse" && hoverAllowed()) {
+      // Touch: hold still ~300 ms to show the crosshair, then slide to scrub. A move first pans.
+      cancelLp();
+      lpTimer = setTimeout(function () {
+        lpTimer = 0;
+        if (pan && !pan.moved && down && nPtrs() === 1) { pan = null; touchHover = true; setHover(down.x); }
+      }, 300);
+    }
   });
   cv.addEventListener("pointermove", function (e) {
-    if (!(e.pointerId in ptrs)) return;
+    if (!(e.pointerId in ptrs)) {
+      // Mouse hover (no button down): crosshair over the plot while idle.
+      if (e.pointerType === "mouse" && GEO) { var hp = pos(e); setHover(hoverAllowed() && inPlot(hp) ? hp.x : null); }
+      return;
+    }
     e.preventDefault();
     var p = pos(e);
     ptrs[e.pointerId] = p;
+    if (touchHover && e.pointerId === (down && down.id)) { setHover(p.x); return; }
     if (pinch && nPtrs() >= 2) {
       var k = Object.keys(ptrs), a = ptrs[k[0]], b = ptrs[k[1]];
       var d = Math.max(20, Math.abs(a.x - b.x)), span = (pinch.v.t1 - pinch.v.t0) * pinch.d / d;
@@ -561,7 +680,7 @@
       render();
     } else if (pan) {
       if (!pan.moved && Math.abs(p.x - pan.x0) < 4) return;
-      pan.moved = true;
+      pan.moved = true; cancelLp(); if (HOVER != null) setHover(null);
       var sh = (p.x - pan.x0) / (GEO.R - GEO.L) * (pan.v.t1 - pan.v.t0);
       setView({ t0: pan.v.t0 - sh, t1: pan.v.t1 - sh });
     }
@@ -571,6 +690,8 @@
     delete ptrs[e.pointerId];
     if (nPtrs() < 2) pinch = null;
     if (!down || e.pointerId !== down.id) return;
+    cancelLp();
+    if (touchHover) { touchHover = false; down = null; pan = null; setHover(null); return; }
     var p = pos(e), tap = Math.hypot(p.x - down.x, p.y - down.y) < 10 && e.type !== "pointercancel";
     down = null;
     if (drag) { var mv = drag.moved; drag = null; if (mv) save(); render(); return; }
@@ -600,6 +721,7 @@
     render();
   }
   cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) setHover(null); });
   cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", function (e) {
     if (!GEO) return;
@@ -632,6 +754,11 @@
   var sel = document.getElementById("coin");
   COINS.forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
   sel.addEventListener("change", function () { setCoin(sel.value); });
+  onGroup("g-mode", "mode", function (m) {
+    S.mode = m === "relative" ? "relative" : "price";
+    if (S.mode === "relative") { S.tool = null; S.sel = null; S.pending = null; }
+    render();
+  });
   onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; render(); });
   onGroup("g-style", "style", function (s) { S.style = s; render(); });
   onGroup("g-sma", "sma", function (n) { S.n = +n; render(); });
@@ -698,15 +825,16 @@
 
   // QA hook (read-only helpers used by the test script).
   window.SurfDraw = {
-    state: function () { return { coin: S.coin, tf: S.tf, style: S.style, n: S.n, mult: S.mult, tool: S.tool, sel: S.sel, view: S.view && clampView(S.view, data()), drawings: JSON.parse(JSON.stringify(S.drawings)) }; },
+    hover: function () { return LAST ? LAST.hover : null; },
+    state: function () { return { coin: S.coin, mode: S.mode, tf: S.tf, style: S.style, n: S.n, mult: S.mult, tool: S.tool, sel: S.sel, view: S.view && clampView(S.view, data()), drawings: JSON.parse(JSON.stringify(S.drawings)) }; },
     geo: function () { return GEO && { L: GEO.L, R: GEO.R, T: GEO.T, B: GEO.B, t0: GEO.t0, t1: GEO.t1 }; },
     toScreen: function (t, p) { return { x: GEO.X(t), y: GEO.Y(p) }; },
     pieces: function () { return LAST ? LAST.pieces : []; },
     metrics: function () { return LAST && { price: LAST.price, sma: LAST.sma, mult: LAST.mult }; },
     drawColor: function () { return DRAW_C; },
     legend: function () { return LAST && { items: LAST.legend, fs: LAST.fs, W: LAST.W }; },
-    screenInfo: function () { return LAST && { style: LAST.style, tf: LAST.tf, t0: LAST.t0, t1: LAST.t1, n: LAST.n, m: LAST.m, nd: LAST.nd }; },
-    shareInfo: function () { return LASTSHARE && { style: LASTSHARE.style, tf: LASTSHARE.tf, t0: LASTSHARE.t0, t1: LASTSHARE.t1, n: LASTSHARE.n, m: LASTSHARE.m, nd: LASTSHARE.nd, legend: LASTSHARE.legend, W: LASTSHARE.W }; },
+    screenInfo: function () { return LAST && { mode: LAST.mode, style: LAST.style, tf: LAST.tf, t0: LAST.t0, t1: LAST.t1, n: LAST.n, m: LAST.m, nd: LAST.nd }; },
+    shareInfo: function () { return LASTSHARE && { mode: LASTSHARE.mode, style: LASTSHARE.style, tf: LASTSHARE.tf, t0: LASTSHARE.t0, t1: LASTSHARE.t1, n: LASTSHARE.n, m: LASTSHARE.m, nd: LASTSHARE.nd, legend: LASTSHARE.legend, W: LASTSHARE.W }; },
     shareDataUrl: function () { return shareCanvas().toDataURL("image/png"); },
     ready: function () { return !!(RAW[S.coin + "-weekly"] && RAW[S.coin + "-monthly"] && GEO); },
   };

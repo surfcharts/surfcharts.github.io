@@ -11,8 +11,10 @@
 <body>
   <main class="wrap">
     <div class="bar">
-      <label class="sr-only" for="coin">Coin</label>
-      <select id="coin" class="select"></select>
+      <div class="toggle" role="radiogroup" aria-label="Chart view" id="g-mode">
+        <button type="button" role="radio" aria-checked="true" data-mode="price">Regular</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="relative">Multiple</button>
+      </div>
       <div class="toggle" role="radiogroup" aria-label="Timeframe" id="g-tf">
         <button type="button" role="radio" aria-checked="true" data-tf="weekly">Weekly</button>
         <button type="button" role="radio" aria-checked="false" data-tf="monthly">Monthly</button>
@@ -21,6 +23,8 @@
         <button type="button" role="radio" aria-checked="true" data-style="candle">Candle</button>
         <button type="button" role="radio" aria-checked="false" data-style="line">Line</button>
       </div>
+      <label class="sr-only" for="coin">Coin</label>
+      <select id="coin" class="select"></select>
     </div>
     <div class="bar">
       <div class="toggle" role="radiogroup" aria-label="SMA" id="g-sma">
