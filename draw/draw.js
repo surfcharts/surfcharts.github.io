@@ -470,19 +470,11 @@
     x.lineWidth = G.mob ? 1.75 : 2; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
     (isRel ? [] : S.drawings).forEach(function (d) {
       var hov = opts.ui && HOV === d.id && d.id !== S.sel && !S.tool;
-      if (hov) {
-        // Soft light glow under the hovered line so it reads as clickable even with the crosshair on.
-        x.save(); x.globalAlpha = 0.28; x.strokeStyle = INK; x.lineWidth = (G.mob ? 1.75 : 2) + 6;
-        x.beginPath();
-        if (d.type === "h") { var gy = G.Y(d.p); x.moveTo(G.L, gy); x.lineTo(G.R, gy); }
-        else { x.moveTo(G.X(d.a.t), G.Y(d.a.p)); x.lineTo(G.X(d.b.t), G.Y(d.b.p)); }
-        x.stroke(); x.restore();
-      }
-      x.lineWidth = (G.mob ? 1.75 : 2) + (hov ? 1.25 : 0); x.strokeStyle = hov ? INK : DRAW_C;
+      // Hovered line keeps its normal stroke (#C3CAD3, normal width); only handles + pointer cursor cue it.
       x.beginPath();
       if (d.type === "h") { var y = G.Y(d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); }
       else { x.moveTo(G.X(d.a.t), G.Y(d.a.p)); x.lineTo(G.X(d.b.t), G.Y(d.b.p)); }
-      x.stroke(); x.strokeStyle = DRAW_C;
+      x.stroke();
       if (hov) {
         // Subtle hover cue: small #C3CAD3 handles (endpoints for a trend line, centre for a horizontal line).
         var hp = d.type === "h" ? [{ x: (G.L + G.R) / 2, y: G.Y(d.p) }] : [{ x: G.X(d.a.t), y: G.Y(d.a.p) }, { x: G.X(d.b.t), y: G.Y(d.b.p) }];
@@ -621,6 +613,8 @@
     x.strokeStyle = "rgba(201,206,214,0.55)"; x.lineWidth = 1; x.setLineDash(mob ? [3, 3] : [4, 4]);
     x.beginPath(); x.moveTo(cx, G.T); x.lineTo(cx, G.B); x.stroke();
     x.restore();
+    // Over a drawn line: keep the dashed crosshair lines, hide the price dot and the info box.
+    if (HOV) return { linesOnly: true, x: q.cx };
     if (q.yp >= G.T && q.yp <= G.B) {
       x.beginPath(); x.arc(q.cx, q.yp, mob ? 3 : 4, 0, Math.PI * 2);
       x.fillStyle = BG; x.fill(); x.lineWidth = mob ? 1.5 : 2; x.strokeStyle = INK; x.stroke();
