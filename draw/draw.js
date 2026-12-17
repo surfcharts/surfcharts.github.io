@@ -34,9 +34,28 @@
   PFP.src = "../cryptosurf-pfp.png"; // the main site's Share PNG logo
   // Lockup copied from chart.js drawShareExtras: 22 CSS px, 7 px gap, drawn unclipped.
   var PFP_D_MAIN = 22, PFP_GAP_MAIN = 7;
+  var PFP_SCALE = 1; // device px per CSS px of the canvas being drawn (screen dpr, or Share export scale)
+  var PFP_CACHE = {};
+  // Crisp pfp: circle stays as in the source; downscale 256 -> 128 -> 64 -> target by halving, cached per target size.
+  function pfpBitmap(tp) {
+    if (PFP_CACHE[tp]) return PFP_CACHE[tp];
+    var src = PFP, sw = PFP.naturalWidth;
+    while (sw / 2 >= tp) {
+      var half = Math.round(sw / 2), c = document.createElement("canvas");
+      c.width = half; c.height = half;
+      var cx = c.getContext("2d"); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+      cx.drawImage(src, 0, 0, half, half);
+      src = c; sw = half;
+    }
+    var o = document.createElement("canvas"); o.width = tp; o.height = tp;
+    var ox = o.getContext("2d"); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = "high";
+    ox.drawImage(src, 0, 0, tp, tp);
+    PFP_CACHE[tp] = o;
+    return o;
+  }
 
   function coinDef(id) { for (var i = 0; i < COINS.length; i++) if (COINS[i].id === id) return COINS[i]; return null; }
-  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: 200, mult: 1, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null }; // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
+  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: 200, mult: 1, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null, yOff: 0 }; // yv: manual log10 Y range set only by a price-axis drag; yOff: log10 shift from a vertical plot pan (Y still auto-fits on zoom) // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
   var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null; HOVERY: cursor y (CSS px) or null for the horizontal line
@@ -260,8 +279,10 @@
     if (S.mode === "relative") top = Math.max(top, S.mult * 1.2);
     var l0 = Math.log10(bot), l1 = Math.log10(top);
     G.autoY = [l0, l1];
+    if (!S.yv && S.yOff) { l0 += S.yOff; l1 += S.yOff; bot = Math.pow(10, l0); top = Math.pow(10, l1); }
     if (S.yv) { var yv = clampYV(S.yv); l0 = yv[0]; l1 = yv[1]; bot = Math.pow(10, l0); top = Math.pow(10, l1); }
-    G.t0 = t0; G.t1 = t1; G.zoomed = zoomed; G.bot = bot; G.top = top;
+    G.bot = bot; G.top = top;
+    G.t0 = t0; G.t1 = t1; G.zoomed = zoomed;
     G.X = function (t) { return G.L + (t - t0) / (t1 - t0) * (G.R - G.L); };
     G.Y = function (p) { return G.T + (l1 - Math.log10(p)) / (l1 - l0) * (G.B - G.T); };
     G.iX = function (x) { return t0 + (x - G.L) / (G.R - G.L) * (t1 - t0); };
@@ -376,7 +397,12 @@
     if (PFP.complete && PFP.naturalWidth) {
       var hw = x.measureText("@_CryptoSurf").width;
       var cy = baseY - 13 * 0.36; // handle cap-height midpoint, as chart.js
-      x.drawImage(PFP, rightX - hw - PFP_GAP_MAIN - PFP_D_MAIN, cy - PFP_D_MAIN / 2, PFP_D_MAIN, PFP_D_MAIN);
+      var px0 = rightX - hw - PFP_GAP_MAIN - PFP_D_MAIN, py0 = cy - PFP_D_MAIN / 2;
+      var sc = PFP_SCALE || 1, tp = Math.max(1, Math.round(PFP_D_MAIN * sc));
+      var bmp = pfpBitmap(tp);
+      x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+      x.drawImage(bmp, Math.round(px0 * sc) / sc, Math.round(py0 * sc) / sc, tp / sc, tp / sc);
+      x.restore();
     }
   }
   function draw(x, G, D, opts) {
@@ -443,11 +469,31 @@
     // Drawings.
     x.lineWidth = G.mob ? 1.75 : 2; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
     (isRel ? [] : S.drawings).forEach(function (d) {
+      var hov = opts.ui && HOV === d.id && d.id !== S.sel && !S.tool;
+      if (hov) {
+        // Soft light glow under the hovered line so it reads as clickable even with the crosshair on.
+        x.save(); x.globalAlpha = 0.28; x.strokeStyle = INK; x.lineWidth = (G.mob ? 1.75 : 2) + 6;
+        x.beginPath();
+        if (d.type === "h") { var gy = G.Y(d.p); x.moveTo(G.L, gy); x.lineTo(G.R, gy); }
+        else { x.moveTo(G.X(d.a.t), G.Y(d.a.p)); x.lineTo(G.X(d.b.t), G.Y(d.b.p)); }
+        x.stroke(); x.restore();
+      }
+      x.lineWidth = (G.mob ? 1.75 : 2) + (hov ? 1.25 : 0); x.strokeStyle = hov ? INK : DRAW_C;
       x.beginPath();
       if (d.type === "h") { var y = G.Y(d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); }
       else { x.moveTo(G.X(d.a.t), G.Y(d.a.p)); x.lineTo(G.X(d.b.t), G.Y(d.b.p)); }
-      x.stroke();
+      x.stroke(); x.strokeStyle = DRAW_C;
+      if (hov) {
+        // Subtle hover cue: small #C3CAD3 handles (endpoints for a trend line, centre for a horizontal line).
+        var hp = d.type === "h" ? [{ x: (G.L + G.R) / 2, y: G.Y(d.p) }] : [{ x: G.X(d.a.t), y: G.Y(d.a.p) }, { x: G.X(d.b.t), y: G.Y(d.b.p) }];
+        hp.forEach(function (h) {
+          x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
+          x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = DRAW_C; x.stroke();
+        });
+        x.lineWidth = G.mob ? 1.75 : 2;
+      }
     });
+    x.lineWidth = G.mob ? 1.75 : 2;
     if (opts.ui && !isRel) {
       handles(G).forEach(function (h) {
         x.beginPath(); x.arc(h.x, h.y, G.mob ? 7 : 6, 0, Math.PI * 2);
@@ -528,6 +574,7 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     GEO = scales(G, D);
+    PFP_SCALE = dpr;
     LAST = draw(ctx, GEO, D, { ui: true, dpr: dpr });
     LAST.hover = drawHover(ctx, GEO, D);
     drawCrossH(ctx, GEO);
@@ -607,6 +654,14 @@
     });
     return { t: q.t, p: q.p, s: q.s, r: q.r, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
   }
+  function setHov(p, mouse) {
+    var id = null;
+    if (p && mouse && !S.tool && S.mode !== "relative" && !pan && !drag && !yscale && !pinch && inPlot(p)) {
+      var h = hitTest(p.x, p.y); if (h) id = h.id;
+    }
+    if (id === HOV) return;
+    HOV = id; render();
+  }
   var praf = 0;
   function setPreview(p) {
     var v = S.tool && p && inPlot(p) ? { x: clampX(p.x), y: clampY(p.y) } : null;
@@ -641,7 +696,7 @@
     document.querySelectorAll("#g-tool [data-tool]").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
-    cv.style.cursor = S.tool ? "crosshair" : "default";
+    cv.style.cursor = drag && drag.moved ? "grabbing" : (HOV && !S.tool && S.mode !== "relative" ? "pointer" : (S.tool ? "crosshair" : "default"));
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
@@ -672,17 +727,18 @@
   function clampX(x) { return Math.max(GEO.L, Math.min(GEO.R, x)); }
   function curView() { return { t0: GEO.t0, t1: GEO.t1 }; }
   function setView(v) { var D = data(); S.view = D ? clampView(v, D) : null; render(); }
-  function resetView() { S.view = null; S.yv = null; render(); }
+  function resetView() { S.view = null; S.yv = null; S.yOff = 0; render(); }
   function curY() { return [Math.log10(GEO.bot), Math.log10(GEO.top)]; }
   function onAxis(p) { return GEO && p.x < GEO.L && p.x >= 0 && p.y >= GEO.T - 4 && p.y <= GEO.B + 4; }
   // Scale Y around the plot's vertical centre by factor f (>1 = zoom in). Turns auto-fit off.
   function scaleY(y0, f, anchor) {
     var span = (y0[1] - y0[0]) / f, a = anchor == null ? 0.5 : anchor;
     var la = y0[0] + a * (y0[1] - y0[0]);
-    S.yv = clampYV([la - a * span, la + (1 - a) * span]);
+    S.yv = clampYV([la - a * span, la + (1 - a) * span]); S.yOff = 0;
   }
 
   // Pointer handling: draw, select/move, pan, pinch-zoom, double-tap reset.
+  var HOV = null; // id of the drawn line under the mouse (hover cue), or null
   var PREVIEW = null; // pointer position (CSS px) for the live dashed drawing preview, or null
   var ptrs = {}, drag = null, pan = null, pinch = null, yscale = null, down = null, lastTap = null, lpTimer = 0, touchHover = false;
   function cancelLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } }
@@ -730,6 +786,7 @@
       if (e.pointerType === "mouse" && GEO) {
         var hp = pos(e); setHover(inPlot(hp) ? hp.x : null, hp.y);
         if (S.tool) setPreview(hp);
+        setHov(hp, true);
       }
       return;
     }
@@ -772,7 +829,13 @@
       var sh = (p.x - pan.x0) / (GEO.R - GEO.L) * (pan.v.t1 - pan.v.t0);
       var dy = p.y - pan.y0;
       if (!pan.my && Math.abs(dy) >= 3) pan.my = true;
-      if (pan.my) { var dl = dy / (GEO.B - GEO.T) * (pan.yr[1] - pan.yr[0]); S.yv = clampYV([pan.yr[0] + dl, pan.yr[1] + dl]); }
+      if (pan.my) {
+        var dl = dy / (GEO.B - GEO.T) * (pan.yr[1] - pan.yr[0]);
+        // A vertical plot pan shifts Y but does not lock it: unless the price axis was dragged, Y keeps
+        // auto-fitting to the visible candles on zoom, carried along by this offset.
+        if (S.yv) S.yv = clampYV([pan.yr[0] + dl, pan.yr[1] + dl]);
+        else S.yOff = Math.max(-8, Math.min(8, (pan.yr[0] + dl) - GEO.autoY[0]));
+      }
       setView({ t0: pan.v.t0 - sh, t1: pan.v.t1 - sh });
     }
   });
@@ -825,7 +888,7 @@
     render();
   }
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) { setHover(null); setPreview(null); } });
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) { setHover(null); setPreview(null); setHov(null); } });
   cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", function (e) {
     if (!GEO) return;
@@ -860,13 +923,13 @@
   COINS.forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
   sel.addEventListener("change", function () { setCoin(sel.value); });
   onGroup("g-mode", "mode", function (m) {
-    if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; }
+    if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; S.yOff = 0; }
     S.mode = m === "relative" ? "relative" : "price";
     if (S.mode === "relative") { S.tool = null; S.sel = null; S.pending = null; }
     PREVIEW = null;
     render();
   });
-  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; S.pending = null; PREVIEW = null; render(); });
+  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; S.yOff = 0; S.pending = null; PREVIEW = null; render(); });
   onGroup("g-style", "style", function (s) { S.style = s; render(); });
   onGroup("g-sma", "sma", function (n) { S.n = +n; render(); });
   onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; PREVIEW = null; if (S.tool) S.sel = null; render(); });
@@ -878,7 +941,7 @@
   function getJson(url) { return fetch(url, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
   function setCoin(c) {
     if (!coinDef(c)) return;
-    S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; S.view = null; S.yv = null; S.drawings = load(c);
+    S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; S.view = null; S.yv = null; S.yOff = 0; S.drawings = load(c);
     syncUi();
     if (RAW[c + "-weekly"] && RAW[c + "-monthly"]) { render(); return; }
     Promise.all([getJson("../data/" + c + "-weekly.json"), getJson("../data/" + c + "-monthly.json")]).then(function (js) {
@@ -896,6 +959,7 @@
     x.scale(SHARE_D, SHARE_D);
     var G = layout(SHARE_W, true);
     G.H = SHARE_H;
+    PFP_SCALE = SHARE_D;
     LASTSHARE = draw(x, scales(G, D), D, { ui: false, dpr: SHARE_D });
     return off;
   }
@@ -933,6 +997,8 @@
   // QA hook (read-only helpers used by the test script).
   window.SurfDraw = {
     hover: function () { return LAST ? LAST.hover : null; },
+    hov: function () { return HOV; },
+    ystate: function () { return { yv: S.yv, yOff: S.yOff }; },
     preview: function () { return PREVIEW && { x: PREVIEW.x, y: PREVIEW.y, tool: S.tool, pending: !!S.pending }; },
     view2d: function () { return GEO && { t0: GEO.t0, t1: GEO.t1, l0: Math.log10(GEO.bot), l1: Math.log10(GEO.top), auto: !S.yv, autoY: GEO.autoY }; },
     state: function () { return { coin: S.coin, mode: S.mode, tf: S.tf, style: S.style, n: S.n, mult: S.mult, tool: S.tool, sel: S.sel, view: S.view && clampView(S.view, data()), drawings: JSON.parse(JSON.stringify(S.drawings)) }; },
