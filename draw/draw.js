@@ -444,35 +444,43 @@
     }
     x.restore();
 
-    // Legend, one centred row: zone items (cyan, orange), then solid SMA and dashed N x SMA.
-    // Shrinks gaps, then font, until it fits the card width (never wraps).
+    // Legend, one row: grey SMA items left, starting at the plot's left edge L (as chart.js, under the
+    // first year label); coloured zone items on the same line, right-shifted (centred in the plot,
+    // clamped right of the SMA items and inside the right edge). Multiple: zone items only, same place.
     var t1 = smaL + " SMA", t2 = multL + " " + smaL + " SMA";
     var zs = G.share ? 15 : (G.mob ? 11.5 : 14), ls = G.share ? 15 : (G.mob ? 10.5 : 13.5);
     var gap = G.share ? 36 : (G.mob ? 14 : 28), segW = G.mob ? 14 : 22, segGap = G.mob ? 5 : 8;
     var zItems = [{ s: "\u2264 " + smaL, c: CYAN }, { s: "\u2265 " + multL + " " + smaL, c: ORANGE }];
-    var avail = G.W - 2 * G.Pd, lay;
+    var smaW = 0, zx, zw, minGap = G.mob ? 12 : 24, legend = [];
     function measure() {
       F(700, zs); var w0 = x.measureText(zItems[0].s).width, w1 = x.measureText(zItems[1].s).width;
-      F(500, ls); var w2 = x.measureText(t1).width, w3 = x.measureText(t2).width;
-      if (isRel) return { w: [w0, w1], tot: w0 + w1 + gap };
-      return { w: [w0, w1, segW + segGap + w2, segW + segGap + w3], tot: w0 + w1 + 2 * segW + 2 * segGap + w2 + w3 + 3 * gap };
+      F(500, ls); smaW = 2 * segW + 2 * segGap + x.measureText(t1).width + x.measureText(t2).width + (G.mob ? 12 : 22);
+      zw = w0 + gap + w1;
+      // Same placement in Regular and Multiple (the SMA items' width is reserved either way).
+      var lo = G.L + smaW + minGap, hi = G.W - G.Pd - zw;
+      zx = (G.L + G.R) / 2 - zw / 2 + (G.R - G.L) * 0.05;
+      zx = Math.min(zx, hi); zx = Math.max(zx, lo);
     }
-    lay = measure();
-    while (lay.tot > avail && gap > 8) { gap -= 1; lay = measure(); }
-    while (lay.tot > avail && zs > 8) { zs -= 0.5; ls -= 0.5; lay = measure(); }
-    var lx = G.W / 2 - lay.tot / 2, legend = [];
+    measure();
+    while ((gap > 8 || ls > 8) && (zx + zw > G.W - G.Pd + 0.5 || (G.L + smaW + minGap > zx))) {
+      if (gap > 8) gap -= 1; else { zs -= 0.5; ls -= 0.5; }
+      measure();
+    }
     F(700, zs);
-    zItems.forEach(function (it, k) { Tx(it.s, lx, G.zly, it.c); legend.push({ s: it.s, x: lx, y: G.zly, w: lay.w[k] }); lx += lay.w[k] + gap; });
+    var zz = zx;
+    zItems.forEach(function (it) { Tx(it.s, zz, G.zly, it.c); var w = x.measureText(it.s).width; legend.push({ s: it.s, x: zz, y: G.zly, w: w }); zz += w + gap; });
     F(500, ls);
-    var midY = G.zly - ls * 0.33;
+    var midY = G.zly - ls * 0.33, lx = G.L;
     if (!isRel) {
-    x.save(); x.strokeStyle = SMA_C; x.lineWidth = G.smaw; x.lineCap = "round";
-    x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
-    Tx(t1, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t1, x: lx, y: G.zly, w: lay.w[2] });
-    lx += lay.w[2] + gap;
-    var lx2 = lx;
-    dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
-    Tx(t2, lx + segW + segGap, G.zly, SMA_C); legend.push({ s: t2, x: lx, y: G.zly, w: lay.w[3] });
+      x.save(); x.strokeStyle = SMA_C; x.lineWidth = G.smaw; x.lineCap = "round";
+      x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
+      Tx(t1, lx + segW + segGap, G.zly, SMA_C);
+      legend.push({ s: t1, x: lx, y: G.zly, w: segW + segGap + x.measureText(t1).width });
+      lx += segW + segGap + x.measureText(t1).width + (G.mob ? 12 : 22);
+      var lx2 = lx;
+      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(138,145,156,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+      Tx(t2, lx + segW + segGap, G.zly, SMA_C);
+      legend.push({ s: t2, x: lx, y: G.zly, w: segW + segGap + x.measureText(t2).width });
     }
     // Metrics row: the same 3 cells as SurfCharts.
     var price = D.lastPx, smaV = D.lastSma, mult = price / smaV, zc = colorOf(mult);
