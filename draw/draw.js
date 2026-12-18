@@ -317,16 +317,16 @@
     G.B = G.T + plotH;
     // Optional RSI pane below price: same L..R and time scale, its own 0-100 Y.
     G.rsi = !!S.rsi;
-    var rGap = share ? 20 : (mob ? 10 : 16), rH = share ? 166 : (mob ? 104 : 144);
+    var rGap = share ? 20 : (mob ? 10 : 16), rH = share ? 282 : (mob ? 176 : 244); // round 17: taller RSI pane
     G.RT = G.B + rGap; G.RB = G.RT + rH;
     G.BB = G.rsi ? G.RB : G.B;                     // bottom of the bottom-most pane
     G.fs = share ? 17.5 : (mob ? 11 : 14);
     G.yr = share ? 24 : (mob ? 15 : 21);          // year labels (moved up a little)
-    G.zly = G.BB + G.yr + (share ? 34 : (mob ? 22 : 30));  // one-line legend
+    G.zly = G.BB + G.yr + (share ? 50 : (mob ? 34 : 44));  // one-line legend (round 17: more room under the years)
     G.ny = G.zly + (share ? 24 : (mob ? 15 : 22));        // metrics divider
     G.ml = share ? 16 : (mob ? 10 : 13); G.mv = share ? 30 : (mob ? 17 : 24);
     G.mly = share ? 26 : (mob ? 18 : 22); G.mvy = share ? 62 : (mob ? 38 : 50);
-    G.H = share ? SHARE_H + (G.rsi ? rGap + rH : 0) : G.ny + (mob ? 50 : 66);
+    G.H = share ? SHARE_H + (G.rsi ? rGap + rH : 0) : G.ny + (mob ? 50 : 66) + (mob && S.rsi ? G.mvy + 12 : 0);
     G.lw = mob ? 1.75 : 2.25; G.smaw = mob ? 1.1 : 1.25;
     return G;
   }
@@ -566,6 +566,8 @@
     Tx("RSI 14", G.L + (G.mob ? 6 : 8), G.RT + (G.share ? 19 : (G.mob ? 12 : 15)), "rgba(195,202,211,0.75)");
   }
 
+  var OUTG = []; // QA: layouts of the last renders (screen + share)
+
   // ---------------------------------------------------------------- render
   function lockup(x, G, F, Tx, rightX, baseY, col) {
     F(500, 13);
@@ -694,15 +696,21 @@
     x.fillStyle = "#2c333d"; x.fillRect(G.Pd, G.ny, G.W - 2 * G.Pd, 1);
     var lab = { "usd": ["PRICE", "PRICE / "], "cap": ["MARKET CAP", "CAP / "], "sats": ["RATIO", "RATIO / "], "pct": ["DOMINANCE", "DOM. / "] }[curFmt()];
     var nums = [[lab[0], fmtV(price), INK], [smaL + " SMA", fmtV(smaV), INK], [lab[1] + smaL, hasM ? mult.toFixed(2) + "x" : "\u2014", zc]];
-    var cw = (G.W - 2 * G.Pd) / 3;
+    // Round 17: RSI on adds a 4th cell with the latest RSI 14 of the active timeframe (1 decimal, as the info box).
+    if (S.rsi) { var rv = D.rsi[D.rsi.length - 1]; nums.push(["RSI 14", rv != null ? rv.toFixed(1) : "\u2014", WHITE]); }
+    var two = G.mob && nums.length === 4;           // mobile with RSI: 2 x 2 grid
+    var cw = (G.W - 2 * G.Pd) / (two ? 2 : nums.length);
+    var rowH = G.mvy + (G.mob ? 12 : 16);
     nums.forEach(function (q, j) {
-      F(400, G.ml); Tx(q[0], G.Pd + j * cw, G.ny + G.mly, MLC);
-      F(800, G.mv); Tx(q[1], G.Pd + j * cw, G.ny + G.mvy, q[2]);
+      var cx0 = G.Pd + (two ? j % 2 : j) * cw, cy0 = G.ny + (two && j >= 2 ? rowH : 0);
+      F(400, G.ml); Tx(q[0], cx0, cy0 + G.mly, MLC);
+      F(800, G.mv); Tx(q[1], cx0, cy0 + G.mvy, q[2]);
     });
     F(800, G.mv);
     var mW = x.measureText(nums[2][1]).width;
     F(700, Math.round(G.mv * 0.62));
-    if (hasM) Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy, zc);
+    if (hasM) Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy + (two ? rowH : 0), zc);
+    OUTG.push([G, null]); if (OUTG.length > 4) OUTG.shift();
     return { ticks: G.tickLabels || [], nums: nums.map(function (q) { return q[1]; }), pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
 
@@ -1204,7 +1212,11 @@
     toScreen: function (t, p, pane) { return { x: GEO.X(t), y: pane === "rsi" ? GEO.RY(p) : GEO.Y(p) }; },
     ticks: function () { return LAST ? LAST.ticks : []; },
     nums: function () { return LAST ? LAST.nums : []; },
-    shareNums: function () { return LASTSHARE ? { nums: LASTSHARE.nums, ticks: LASTSHARE.ticks } : null; },
+    shareNums: function () { return LASTSHARE ? { nums: LASTSHARE.nums, ticks: LASTSHARE.ticks, legend: LASTSHARE.legend } : null; },
+    shareLay: function () { var e = OUTG.filter(function (o) { return o[0].share; }).pop(); if (!e) return null; var G = e[0]; return { L: G.L, R: G.R, T: G.T, B: G.B, RT: G.RT, RB: G.RB, BB: G.BB, rsi: G.rsi, yr: G.yr, zly: G.zly, ny: G.ny, H: G.H,
+      y100: G.rsi ? G.RY(100) : null, y0: G.rsi ? G.RY(0) : null, y30: G.rsi ? G.RY(30) : null, y70: G.rsi ? G.RY(70) : null, fs: G.fs }; },
+    lay: function () { var G = GEO; return G && { L: G.L, R: G.R, share: false, mob: G.mob, T: G.T, B: G.B, RT: G.RT, RB: G.RB, BB: G.BB, rsi: G.rsi, yr: G.yr, zly: G.zly, ny: G.ny, H: G.H,
+      y100: G.rsi ? G.RY(100) : null, y0: G.rsi ? G.RY(0) : null, y30: G.rsi ? G.RY(30) : null, y70: G.rsi ? G.RY(70) : null, fs: G.fs }; },
     rsiTop: function () { return GEO && GEO.rsi ? { RT: GEO.RT, y100: GEO.RY(100), y0: GEO.RY(0), RB: GEO.RB } : null; },
     rsi: function () { var D = data(); return D && { t: D.W.map(function (b) { return b[0]; }), cl: D.cl, rsi: D.rsi }; },
     first: function () { var D = data(); return D && { first: D.W[0][0], maStart: D.noSma ? null : D.W[D.f][0], noSma: !!D.noSma, last: D.W[D.W.length - 1] }; },
