@@ -12,7 +12,7 @@
   var KK = "https://api.kraken.com/0/public/Ticker?pair=";
   var CB = "https://api.exchange.coinbase.com/products/";
   // group: dropdown <optgroup>, in this order. fmt: "usd" ($), "cap" ($ with M/B/T), "sats" (BTC ratio
-  // shown in satoshis), "pct" (dominance %). Only USD coins fetch a live ticker.
+  // shown in satoshis), "pct" (dominance %). USD coins and BTC ratios fetch a live ticker.
   var COINS = [
     { id: "btc",      name: "BTC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XBTUSD", CB + "BTC-USD/ticker"] },
     { id: "eth",      name: "ETH",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "ETHUSD", CB + "ETH-USD/ticker"] },
@@ -22,8 +22,8 @@
     { id: "total2es", name: "TOTAL2ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
     { id: "total3es", name: "TOTAL3ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
     { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap" },
-    { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio" },
-    { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio" },
+    { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "LTCXBT", CB + "LTC-BTC/ticker"] },
+    { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XDGXBT", CB + "DOGE-BTC/ticker"] },
     { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
     { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
     { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance" },
