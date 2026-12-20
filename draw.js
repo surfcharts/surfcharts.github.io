@@ -30,6 +30,7 @@
     { id: "xmrbtc",   name: "XMR/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XXMRXXBT"], liveSynth: [["XXMRZUSD", "XXBTZUSD"]] },
     { id: "zecbtc",   name: "ZEC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      liveSynth: [["XZECZUSD", "XXBTZUSD"], [CB + "ZEC-USD/ticker", CB + "BTC-USD/ticker"]] },
     { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:BTC.D" },
+    { id: "btcdes",   name: "BTC.D.ES", group: "Dominance", fmt: "pct",  unit: "Dominance", tvRatio: ["CRYPTOCAP:BTC", "CRYPTOCAP:TOTALES", 100] },
     { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:LTC.D" },
     { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:DOGE.D" },
     { id: "othersd",  name: "OTHERS.D", group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:OTHERS.D" },
@@ -369,7 +370,11 @@
   var TV_SCAN = "https://scanner.tradingview.com/global/scan", TV_P = null;
   function tvCaps() {
     if (TV_P) return TV_P;
-    var tickers = COINS.filter(function (c) { return c.tv; }).map(function (c) { return c.tv; });
+    var tset = {}, tickers = [];
+    COINS.forEach(function (c) {
+      if (c.tv && !tset[c.tv]) { tset[c.tv] = 1; tickers.push(c.tv); }
+      if (c.tvRatio) [c.tvRatio[0], c.tvRatio[1]].forEach(function (tk) { if (!tset[tk]) { tset[tk] = 1; tickers.push(tk); } });
+    });
     var ac = new AbortController(), to = setTimeout(function () { ac.abort(); }, 7000);
     TV_P = fetch(TV_SCAN, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ symbols: { tickers: tickers }, columns: ["close"] }), signal: ac.signal, cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
@@ -408,6 +413,13 @@
   function fetchLive(c) {
     var cd = coinDef(c);
     if (cd.tv) return tvCaps().then(function (m) { return m[cd.tv] || null; }).catch(function () { return null; });
+    if (cd.tvRatio) return tvCaps().then(function (m) {
+      var a = m[cd.tvRatio[0]], b = m[cd.tvRatio[1]];
+      if (!(a && b && a.price > 0 && b.price > 0)) return null;
+      var v = (a.price / b.price) * (cd.tvRatio[2] || 1);
+      if (!(v > 0) || !isFinite(v) || (cd.fmt === "pct" && v > 100)) return null;
+      return { price: v, at: a.at || Date.now() };
+    }).catch(function () { return null; });
     var tries = [];
     if (cd.live) cd.live.forEach(function (u) { tries.push(function () { return ticker(u); }); });
     if (cd.liveSynth) cd.liveSynth.forEach(function (pr) { tries.push(function () { return synthTicker(pr); }); });
