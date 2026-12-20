@@ -24,10 +24,10 @@
     { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:OTHERS" },
     { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "LTCXBT", CB + "LTC-BTC/ticker"] },
     { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XDGXBT", CB + "DOGE-BTC/ticker"] },
-    { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
-    { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
-    { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance" },
-    { id: "othersd",  name: "OTHERS.D", group: "Dominance", fmt: "pct",  unit: "Dominance" },
+    { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:BTC.D" },
+    { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:LTC.D" },
+    { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:DOGE.D" },
+    { id: "othersd",  name: "OTHERS.D", group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:OTHERS.D" },
   ];
   var SMAS = { 200: "200W", 52: "1Y", 104: "2Y", 156: "3Y", 260: "5Y" };
   var MULT_MIN = 1, MULT_MAX = 5;
