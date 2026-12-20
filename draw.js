@@ -18,10 +18,10 @@
     { id: "eth",      name: "ETH",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "ETHUSD", CB + "ETH-USD/ticker"] },
     { id: "ltc",      name: "LTC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "LTCUSD", CB + "LTC-USD/ticker"] },
     { id: "doge",     name: "DOGE",     group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XDGUSD", CB + "DOGE-USD/ticker"] },
-    { id: "totales",  name: "TOTALES",  group: "Caps",      fmt: "cap",  unit: "Market cap" },
-    { id: "total2es", name: "TOTAL2ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
-    { id: "total3es", name: "TOTAL3ES", group: "Caps",      fmt: "cap",  unit: "Market cap" },
-    { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap" },
+    { id: "totales",  name: "TOTALES",  group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTALES" },
+    { id: "total2es", name: "TOTAL2ES", group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTAL2ES" },
+    { id: "total3es", name: "TOTAL3ES", group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTAL3ES" },
+    { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:OTHERS" },
     { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "LTCXBT", CB + "LTC-BTC/ticker"] },
     { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XDGXBT", CB + "DOGE-BTC/ticker"] },
     { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance" },
@@ -360,8 +360,30 @@
       .then(function (j) { var p = parseLive(j); if (!(p > 0) || !isFinite(p)) throw new Error("bad price"); return { price: p, at: Date.now() }; })
       .finally(function () { clearTimeout(to); });
   }
+  // Caps: one batched TradingView scanner call per page load (text/plain = CORS simple request, no preflight).
+  var TV_SCAN = "https://scanner.tradingview.com/global/scan", TV_P = null;
+  function tvCaps() {
+    if (TV_P) return TV_P;
+    var tickers = COINS.filter(function (c) { return c.tv; }).map(function (c) { return c.tv; });
+    var ac = new AbortController(), to = setTimeout(function () { ac.abort(); }, 7000);
+    TV_P = fetch(TV_SCAN, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify({ symbols: { tickers: tickers }, columns: ["close"] }), signal: ac.signal, cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (j) {
+        var out = {}, at = Date.now();
+        (j && Array.isArray(j.data) ? j.data : []).forEach(function (row) {
+          var v = row && Array.isArray(row.d) ? row.d[0] : null;
+          if (row && typeof row.s === "string" && typeof v === "number" && isFinite(v) && v > 0) out[row.s] = { price: v, at: at };
+        });
+        return out;
+      })
+      .catch(function () { return {}; })
+      .finally(function () { clearTimeout(to); });
+    return TV_P;
+  }
   function fetchLive(c) {
-    var u = coinDef(c).live;
+    var cd = coinDef(c);
+    if (cd.tv) return tvCaps().then(function (m) { return m[cd.tv] || null; }).catch(function () { return null; });
+    var u = cd.live;
     if (!u) return Promise.resolve(null);
     return ticker(u[0]).catch(function () { return ticker(u[1]); }).catch(function () { return null; });
   }
