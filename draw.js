@@ -18,12 +18,17 @@
     { id: "eth",      name: "ETH",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "ETHUSD", CB + "ETH-USD/ticker"] },
     { id: "ltc",      name: "LTC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "LTCUSD", CB + "LTC-USD/ticker"] },
     { id: "doge",     name: "DOGE",     group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XDGUSD", CB + "DOGE-USD/ticker"] },
+    { id: "xmr",      name: "XMR",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XXMRZUSD"] },
+    { id: "zec",      name: "ZEC",      group: "Coins",     fmt: "usd",  unit: "Price",      live: [KK + "XZECZUSD", CB + "ZEC-USD/ticker"] },
     { id: "totales",  name: "TOTALES",  group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTALES" },
     { id: "total2es", name: "TOTAL2ES", group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTAL2ES" },
     { id: "total3es", name: "TOTAL3ES", group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:TOTAL3ES" },
     { id: "others",   name: "OTHERS",   group: "Caps",      fmt: "cap",  unit: "Market cap", tv: "CRYPTOCAP:OTHERS" },
+    { id: "ethbtc",   name: "ETH/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XETHXXBT", CB + "ETH-BTC/ticker"] },
     { id: "ltcbtc",   name: "LTC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "LTCXBT", CB + "LTC-BTC/ticker"] },
     { id: "dogebtc",  name: "DOGE/BTC", group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XDGXBT", CB + "DOGE-BTC/ticker"] },
+    { id: "xmrbtc",   name: "XMR/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      live: [KK + "XXMRXXBT"], liveSynth: [["XXMRZUSD", "XXBTZUSD"]] },
+    { id: "zecbtc",   name: "ZEC/BTC",  group: "Ratios",    fmt: "sats", unit: "Ratio",      liveSynth: [["XZECZUSD", "XXBTZUSD"], [CB + "ZEC-USD/ticker", CB + "BTC-USD/ticker"]] },
     { id: "btcd",     name: "BTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:BTC.D" },
     { id: "ltcd",     name: "LTC.D",    group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:LTC.D" },
     { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:DOGE.D" },
@@ -380,12 +385,34 @@
       .finally(function () { clearTimeout(to); });
     return TV_P;
   }
+  function synthTicker(pair) {
+    if (pair[0].indexOf("http") === 0) {
+      return Promise.all([ticker(pair[0]), ticker(pair[1])]).then(function (r) {
+        var v = r[0].price / r[1].price;
+        if (!(v > 0) || !isFinite(v)) throw new Error("bad synth");
+        return { price: v, at: Date.now() };
+      });
+    }
+    var ac = new AbortController(), to = setTimeout(function () { ac.abort(); }, 5000);
+    return fetch(KK + pair[0] + "," + pair[1], { signal: ac.signal, cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (j) {
+        var res = j && j.result, a = res && res[pair[0]] && res[pair[0]].c && +res[pair[0]].c[0];
+        var b = res && res[pair[1]] && res[pair[1]].c && +res[pair[1]].c[0];
+        var v = a / b;
+        if (!(v > 0) || !isFinite(v)) throw new Error("bad kraken synth");
+        return { price: v, at: Date.now() };
+      })
+      .finally(function () { clearTimeout(to); });
+  }
   function fetchLive(c) {
     var cd = coinDef(c);
     if (cd.tv) return tvCaps().then(function (m) { return m[cd.tv] || null; }).catch(function () { return null; });
-    var u = cd.live;
-    if (!u) return Promise.resolve(null);
-    return ticker(u[0]).catch(function () { return ticker(u[1]); }).catch(function () { return null; });
+    var tries = [];
+    if (cd.live) cd.live.forEach(function (u) { tries.push(function () { return ticker(u); }); });
+    if (cd.liveSynth) cd.liveSynth.forEach(function (pr) { tries.push(function () { return synthTicker(pr); }); });
+    if (!tries.length) return Promise.resolve(null);
+    return tries.reduce(function (p, fn) { return p.catch(fn); }, Promise.reject()).catch(function () { return null; });
   }
 
   // ---------------------------------------------------------------- layout
