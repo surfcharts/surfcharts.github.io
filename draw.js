@@ -71,9 +71,22 @@
   var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null; HOVERY: cursor y (CSS px) or null for the horizontal line
 
   function key(c) { return "surfcharts.draw.v1." + c; }
+  function migrateDrawing(d) {
+    if (!d || typeof d !== "object") return d;
+    if (d.type === "a" && (d.t == null || d.p == null)) {
+      var tipT = d.b && d.b.t != null ? d.b.t : d.t2;
+      var tipP = d.b && d.b.p != null ? d.b.p : d.p2;
+      if (tipT != null && tipP != null) {
+        return { id: d.id || uid(), type: "a", pane: d.pane === "rsi" ? "rsi" : "price", t: tipT, p: tipP, ang: isFinite(d.ang) ? d.ang : Math.PI / 4 };
+      }
+    }
+    return d;
+  }
   function load(c) {
-    try { var a = JSON.parse(localStorage.getItem(key(c)) || "[]"); return Array.isArray(a) ? a : []; }
-    catch (e) { return []; }
+    try {
+      var a = JSON.parse(localStorage.getItem(key(c)) || "[]");
+      return Array.isArray(a) ? a.map(migrateDrawing) : [];
+    } catch (e) { return []; }
   }
   function save() { try { localStorage.setItem(key(S.coin), JSON.stringify(S.drawings)); } catch (e) {} }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -611,10 +624,15 @@
     x.fill();
     x.restore();
   }
+  function arrowLen(G) { return G.share ? 48 : (G.mob ? 30 : 36); }
+  function arrowPts(G, d) {
+    var pn = paneOf(d), x2 = G.X(d.t), y2 = yIn(G, pn, d.p), len = arrowLen(G), ang = isFinite(d.ang) ? d.ang : Math.PI / 4;
+    return { x1: x2 - Math.cos(ang) * len, y1: y2 - Math.sin(ang) * len, x2: x2, y2: y2, len: len, ang: ang };
+  }
   function drawDrawings(x, G, pane, opts, isRel) {
     if (isRel) return;
     var lw = G.mob ? 1.75 : 2;
-    var aLen = G.share ? 14 : (G.mob ? 10 : 12), aHw = G.share ? 6 : (G.mob ? 4.5 : 5);
+    var aLen = G.share ? 14 : (G.mob ? 9.5 : 11), aHw = G.share ? 6 : (G.mob ? 4.2 : 4.8);
     x.lineCap = "round"; x.setLineDash([]);
     S.drawings.forEach(function (d) {
       if (paneOf(d) !== pane) return;
@@ -644,18 +662,18 @@
       if (d.type === "h") {
         var y = yIn(G, pane, d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); x.stroke();
       } else if (d.type === "a") {
-        var ax1 = G.X(d.a.t), ay1 = yIn(G, pane, d.a.p), ax2 = G.X(d.b.t), ay2 = yIn(G, pane, d.b.p);
-        var dist = Math.hypot(ax2 - ax1, ay2 - ay1);
-        var trim = dist > aLen ? aLen * 0.72 : 0;
-        var sx2 = dist > 0 ? ax2 - (ax2 - ax1) / dist * trim : ax2;
-        var sy2 = dist > 0 ? ay2 - (ay2 - ay1) / dist * trim : ay2;
-        x.moveTo(ax1, ay1); x.lineTo(sx2, sy2); x.stroke();
-        if (dist > 2) drawArrowHead(x, ax1, ay1, ax2, ay2, aLen, aHw);
+        var ap = arrowPts(G, d), trim = aLen * 0.72;
+        var sx2 = ap.x2 - Math.cos(ap.ang) * trim, sy2 = ap.y2 - Math.sin(ap.ang) * trim;
+        x.moveTo(ap.x1, ap.y1); x.lineTo(sx2, sy2); x.stroke();
+        drawArrowHead(x, ap.x1, ap.y1, ap.x2, ap.y2, aLen, aHw);
       } else {
         x.moveTo(G.X(d.a.t), yIn(G, pane, d.a.p)); x.lineTo(G.X(d.b.t), yIn(G, pane, d.b.p)); x.stroke();
       }
       if (hov) {
-        var hp = d.type === "h" ? [{ x: (G.L + G.R) / 2, y: yIn(G, pane, d.p) }] : [{ x: G.X(d.a.t), y: yIn(G, pane, d.a.p) }, { x: G.X(d.b.t), y: yIn(G, pane, d.b.p) }];
+        var hp;
+        if (d.type === "h") hp = [{ x: (G.L + G.R) / 2, y: yIn(G, pane, d.p) }];
+        else if (d.type === "a") { var ahp = arrowPts(G, d); hp = [{ x: ahp.x1, y: ahp.y1 }, { x: ahp.x2, y: ahp.y2 }]; }
+        else hp = [{ x: G.X(d.a.t), y: yIn(G, pane, d.a.p) }, { x: G.X(d.b.t), y: yIn(G, pane, d.b.p) }];
         hp.forEach(function (h) {
           x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
           x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = DRAW_C; x.stroke();
@@ -883,10 +901,16 @@
     x.save();
     x.lineCap = "round";
     if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, DRAW_C, lw, dash);
-    else if ((S.tool === "t" || S.tool === "a") && S.pending) {
+    else if (S.tool === "a") {
+      var al = arrowLen(G), aa = Math.PI / 4, ahl = G.mob ? 9.5 : 11, ahw = G.mob ? 4.2 : 4.8;
+      var ax2 = PREVIEW.x, ay2 = PREVIEW.y, ax1 = ax2 - Math.cos(aa) * al, ay1 = ay2 - Math.sin(aa) * al;
+      var asx2 = ax2 - Math.cos(aa) * ahl * 0.72, asy2 = ay2 - Math.sin(aa) * ahl * 0.72;
+      x.globalAlpha = 0.75;
+      dashed(x, function () { x.moveTo(ax1, ay1); x.lineTo(asx2, asy2); }, DRAW_C, lw, dash);
+      drawArrowHead(x, ax1, ay1, ax2, ay2, ahl, ahw);
+    } else if (S.tool === "t" && S.pending) {
       var sx = G.X(S.pending.t), sy = yIn(G, paneOf(S.pending), S.pending.p);
       dashed(x, function () { x.moveTo(sx, sy); x.lineTo(PREVIEW.x, PREVIEW.y); }, DRAW_C, lw, dash);
-      if (S.tool === "a" && Math.hypot(PREVIEW.x - sx, PREVIEW.y - sy) > 2) drawArrowHead(x, sx, sy, PREVIEW.x, PREVIEW.y, G.mob ? 10 : 12, G.mob ? 4.5 : 5);
     } else if (S.tool === "z") {
       if (!S.pending) dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, "rgba(195,202,211,0.7)", 1.5, dash);
       else {
@@ -978,7 +1002,7 @@
   }
   var praf = 0;
   function setPreview(p) {
-    var pn = p && inPlot(p) ? ((S.tool === "t" || S.tool === "a" || S.tool === "z") && S.pending ? paneOf(S.pending) : paneAt(p)) : null;
+    var pn = p && inPlot(p) ? ((S.tool === "t" || S.tool === "z") && S.pending ? paneOf(S.pending) : paneAt(p)) : null;
     var v = S.tool && pn ? { x: clampX(p.x), y: clampY(p.y, pn), pane: pn } : null;
     if (!v && !PREVIEW) return;
     if (v && PREVIEW && v.x === PREVIEW.x && v.y === PREVIEW.y) return;
@@ -1029,6 +1053,7 @@
     if (!shown(d, G)) return [];
     if (d.type === "h") return [{ k: "body", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p) }];
     if (d.type === "z") return [{ k: "p1", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p1) }, { k: "p2", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p2) }];
+    if (d.type === "a") { var ap = arrowPts(G, d); return [{ k: "tail", pane: pn, x: ap.x1, y: ap.y1 }, { k: "tip", pane: pn, x: ap.x2, y: ap.y2 }]; }
     return [{ k: "a", pane: pn, x: G.X(d.a.t), y: yIn(G, pn, d.a.p) }, { k: "b", pane: pn, x: G.X(d.b.t), y: yIn(G, pn, d.b.p) }];
   }
   function distSeg(px, py, ax, ay, bx, by) {
@@ -1043,15 +1068,25 @@
     var here = paneNear(py);
     var eb = null, ed = HIT;
     S.drawings.forEach(function (d) {
-      if ((d.type !== "t" && d.type !== "a") || paneOf(d) !== here || !shown(d)) return;
-      ["a", "b"].forEach(function (k) {
-        var dd = Math.hypot(px - GEO.X(d[k].t), py - yIn(GEO, here, d[k].p));
-        if (dd <= ed) { ed = dd; eb = { id: d.id, k: k }; }
-      });
+      if (paneOf(d) !== here || !shown(d)) return;
+      if (d.type === "t") {
+        ["a", "b"].forEach(function (k) {
+          var dd = Math.hypot(px - GEO.X(d[k].t), py - yIn(GEO, here, d[k].p));
+          if (dd <= ed) { ed = dd; eb = { id: d.id, k: k }; }
+        });
+      } else if (d.type === "a") {
+        var ap = arrowPts(GEO, d), aRad = 12;
+        var dt1 = Math.hypot(px - ap.x1, py - ap.y1), dt2 = Math.hypot(px - ap.x2, py - ap.y2);
+        if (dt1 <= aRad && dt1 < ed) { ed = dt1; eb = { id: d.id, k: "tail" }; }
+        if (dt2 <= aRad && dt2 < ed) { ed = dt2; eb = { id: d.id, k: "tip" }; }
+      }
     });
     if (eb) return eb;
     var hs = handles(GEO);
-    for (var i = 0; i < hs.length; i++) if (hs[i].pane === here && Math.hypot(px - hs[i].x, py - hs[i].y) <= HIT) return { id: S.sel, k: hs[i].k };
+    for (var i = 0; i < hs.length; i++) {
+      var hr = hs[i].k === "tail" || hs[i].k === "tip" ? 12 : HIT;
+      if (hs[i].pane === here && Math.hypot(px - hs[i].x, py - hs[i].y) <= hr) return { id: S.sel, k: hs[i].k };
+    }
     var zb = null, zd = EDGE_HIT;
     S.drawings.forEach(function (d) {
       if (d.type !== "z" || paneOf(d) !== here || !shown(d)) return;
@@ -1068,7 +1103,10 @@
         if (py >= Math.min(y1, y2) && py <= Math.max(y1, y2) && !best) best = { id: d.id, k: "body" };
         return;
       }
-      var dd = d.type === "h" ? Math.abs(py - yIn(GEO, here, d.p)) : distSeg(px, py, GEO.X(d.a.t), yIn(GEO, here, d.a.p), GEO.X(d.b.t), yIn(GEO, here, d.b.p));
+      var dd;
+      if (d.type === "h") dd = Math.abs(py - yIn(GEO, here, d.p));
+      else if (d.type === "a") { var apb = arrowPts(GEO, d); dd = distSeg(px, py, apb.x1, apb.y1, apb.x2, apb.y2); }
+      else dd = distSeg(px, py, GEO.X(d.a.t), yIn(GEO, here, d.a.p), GEO.X(d.b.t), yIn(GEO, here, d.b.p));
       if (dd <= bd) { bd = dd; best = { id: d.id, k: "body" }; }
     });
     return best;
@@ -1125,7 +1163,8 @@
     var h = S.mode === "relative" ? null : hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
-      drag = { k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selected())), moved: false };
+      var selD = selected(), ap0 = selD && selD.type === "a" ? arrowPts(GEO, selD) : null;
+      drag = { k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selD)), tailX: ap0 ? ap0.x1 : 0, tailY: ap0 ? ap0.y1 : 0, moved: false };
       render();
       return;
     }
@@ -1176,7 +1215,27 @@
       drag.moved = true;
       var dd = selected(), o = drag.orig, pn = paneOf(dd);
       if (dd.type === "h") dd.p = vIn(GEO, pn, clampY(p.y, pn));
-      else if (dd.type === "z") {
+      else if (dd.type === "a") {
+        if (drag.k === "tail") {
+          var tipX = GEO.X(o.t), tipY = yIn(GEO, pn, o.p);
+          if (Math.hypot(tipX - p.x, tipY - p.y) > 2) dd.ang = Math.atan2(tipY - p.y, tipX - p.x);
+        } else if (drag.k === "tip") {
+          var dtx = p.x - drag.tailX, dty = p.y - drag.tailY;
+          if (Math.hypot(dtx, dty) > 2) {
+            var na = Math.atan2(dty, dtx), alen = arrowLen(GEO);
+            dd.ang = na;
+            dd.t = GEO.iX(clampX(drag.tailX + Math.cos(na) * alen));
+            dd.p = vIn(GEO, pn, clampY(drag.tailY + Math.sin(na) * alen, pn));
+          }
+        } else if (pn === "rsi") {
+          dd.t = o.t + (GEO.iX(p.x) - GEO.iX(drag.x0));
+          dd.p = o.p + (GEO.iRY(p.y) - GEO.iRY(drag.y0));
+        } else {
+          var dla = Math.log10(GEO.iY(p.y)) - Math.log10(GEO.iY(drag.y0));
+          dd.t = o.t + (GEO.iX(p.x) - GEO.iX(drag.x0));
+          dd.p = Math.pow(10, Math.log10(o.p) + dla);
+        }
+      } else if (dd.type === "z") {
         if (drag.k === "p1" || drag.k === "p2") dd[drag.k] = vIn(GEO, pn, clampY(p.y, pn));
         else if (pn === "rsi") {
           var dvz = GEO.iRY(p.y) - GEO.iRY(drag.y0);
@@ -1251,15 +1310,18 @@
     }
     var pn = paneAt(p);
     if (!pn) return;
-    if ((S.tool === "t" || S.tool === "a" || S.tool === "z") && S.pending) pn = paneOf(S.pending);
+    if ((S.tool === "t" || S.tool === "z") && S.pending) pn = paneOf(S.pending);
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
       S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
-    } else if (S.tool === "t" || S.tool === "a") {
+    } else if (S.tool === "a") {
+      var da = { id: uid(), type: "a", t: pt.t, p: pt.p, ang: Math.PI / 4, pane: pn };
+      S.drawings.push(da); S.sel = da.id; S.tool = null; PREVIEW = null; save();
+    } else if (S.tool === "t") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
       else {
-        var d2 = { id: uid(), type: S.tool, a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
+        var d2 = { id: uid(), type: "t", a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
         S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     } else if (S.tool === "z") {
@@ -1456,6 +1518,11 @@
     rsi: function () { var D = data(); return D && { t: D.W.map(function (b) { return b[0]; }), cl: D.cl, rsi: D.rsi }; },
     first: function () { var D = data(); return D && { first: D.W[0][0], maStart: D.noSma ? null : D.W[D.f][0], noSma: !!D.noSma, last: D.W[D.W.length - 1] }; },
     bars: function () { var D = data(); return D && { count: D.W.length, first: D.W[0], last: D.W[D.W.length - 1], rsiLast: D.rsi[D.rsi.length - 1] }; },
+    arrowPts: function (id) {
+      if (!GEO) return null;
+      var d = S.drawings.filter(function (q) { return q.id === id && q.type === "a"; })[0];
+      return d ? arrowPts(GEO, d) : null;
+    },
     pieces: function () { return LAST ? LAST.pieces : []; },
     metrics: function () { return LAST && { price: LAST.price, sma: LAST.sma, mult: LAST.mult }; },
     drawColor: function () { return DRAW_C; },
