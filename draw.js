@@ -624,7 +624,7 @@
     x.fill();
     x.restore();
   }
-  function arrowLen(G) { return G.share ? 48 : (G.mob ? 30 : 36); }
+  function arrowLen(G) { return G.share ? 30 : (G.mob ? 18 : 22); }
   function arrowPts(G, d) {
     var pn = paneOf(d), x2 = G.X(d.t), y2 = yIn(G, pn, d.p), len = arrowLen(G), ang = isFinite(d.ang) ? d.ang : Math.PI / 4;
     return { x1: x2 - Math.cos(ang) * len, y1: y2 - Math.sin(ang) * len, x2: x2, y2: y2, len: len, ang: ang };
@@ -1075,7 +1075,7 @@
           if (dd <= ed) { ed = dd; eb = { id: d.id, k: k }; }
         });
       } else if (d.type === "a") {
-        var ap = arrowPts(GEO, d), aRad = 12;
+        var ap = arrowPts(GEO, d), aRad = Math.min(12, ap.len * 0.30);
         var dt1 = Math.hypot(px - ap.x1, py - ap.y1), dt2 = Math.hypot(px - ap.x2, py - ap.y2);
         if (dt1 <= aRad && dt1 < ed) { ed = dt1; eb = { id: d.id, k: "tail" }; }
         if (dt2 <= aRad && dt2 < ed) { ed = dt2; eb = { id: d.id, k: "tip" }; }
@@ -1084,7 +1084,7 @@
     if (eb) return eb;
     var hs = handles(GEO);
     for (var i = 0; i < hs.length; i++) {
-      var hr = hs[i].k === "tail" || hs[i].k === "tip" ? 12 : HIT;
+      var hr = hs[i].k === "tail" || hs[i].k === "tip" ? Math.min(12, arrowLen(GEO) * 0.30) : HIT;
       if (hs[i].pane === here && Math.hypot(px - hs[i].x, py - hs[i].y) <= hr) return { id: S.sel, k: hs[i].k };
     }
     var zb = null, zd = EDGE_HIT;
