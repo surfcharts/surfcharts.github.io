@@ -607,7 +607,9 @@
 
   // ---------------------------------------------------------------- panes + drawings
   function paneOf(d) { return d && d.pane === "rsi" ? "rsi" : "price"; }
-  function shown(d, G) { return paneOf(d) === "price" || !!(G || GEO || {}).rsi; }
+  function modeOf(d) { return d && d.mode === "relative" ? "relative" : "price"; }
+  function visDrawing(d) { return !!d && (paneOf(d) === "rsi" || modeOf(d) === S.mode); }
+  function shown(d, G) { return visDrawing(d) && (paneOf(d) === "price" || !!(G || GEO || {}).rsi); }
   // Screen Y of a drawing value in its pane, and back.
   function yIn(G, pane, v) { return pane === "rsi" ? G.RY(v) : G.Y(v); }
   function vIn(G, pane, y) { return pane === "rsi" ? G.iRY(y) : G.iY(y); }
@@ -630,12 +632,11 @@
     return { x1: x2 - Math.cos(ang) * len, y1: y2 - Math.sin(ang) * len, x2: x2, y2: y2, len: len, ang: ang };
   }
   function drawDrawings(x, G, pane, opts, isRel) {
-    if (isRel) return;
     var lw = G.mob ? 1.75 : 2;
     var aLen = G.share ? 14 : (G.mob ? 9.5 : 11), aHw = G.share ? 6 : (G.mob ? 4.2 : 4.8);
     x.lineCap = "round"; x.setLineDash([]);
     S.drawings.forEach(function (d) {
-      if (paneOf(d) !== pane) return;
+      if (paneOf(d) !== pane || !visDrawing(d)) return;
       var sel = opts.ui && d.id === S.sel;
       var hov = opts.ui && HOV === d.id && !sel && !S.tool;
       if (d.type === "z") {
@@ -896,7 +897,7 @@
   }
   // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
   function drawPreviewIn(x, G, isRel) {
-    if (!PREVIEW || isRel || !inPlot(PREVIEW)) return;
+    if (!PREVIEW || !inPlot(PREVIEW)) return;
     var dash = G.mob ? [3, 3] : [5, 4], lw = G.mob ? 1.75 : 2;
     x.save();
     x.lineCap = "round";
@@ -994,7 +995,7 @@
   var HOV_K = null;
   function setHov(p, mouse) {
     var id = null, hk = null;
-    if (p && mouse && !S.tool && S.mode !== "relative" && !pan && !drag && !yscale && !pinch && inPlot(p)) {
+    if (p && mouse && !S.tool && !pan && !drag && !yscale && !pinch && inPlot(p)) {
       var h = hitTest(p.x, p.y); if (h) { id = h.id; hk = h.k; }
     }
     if (id === HOV && hk === HOV_K) return;
@@ -1021,8 +1022,8 @@
   }
   function syncUi() {
     var rel = S.mode === "relative";
-    document.getElementById("b-del").hidden = !S.sel || rel;
-    var secTool = document.getElementById("sec-tool"); if (secTool) secTool.hidden = rel;
+    document.getElementById("b-del").hidden = !S.sel || !visDrawing(selected());
+    var secTool = document.getElementById("sec-tool"); if (secTool) secTool.hidden = false;
     document.getElementById("mult-val").textContent = S.mult + "x";
     document.getElementById("mult-dn").disabled = !S.n || S.mult <= MULT_MIN;
     document.getElementById("mult-up").disabled = !S.n || S.mult >= MULT_MAX;
@@ -1043,7 +1044,7 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
     var hovCur = HOV_K === "p1" || HOV_K === "p2" ? "ns-resize" : "pointer";
-    cv.style.cursor = drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV && !S.tool && S.mode !== "relative" ? hovCur : (S.tool ? "crosshair" : "default"));
+    cv.style.cursor = drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV && !S.tool ? hovCur : (S.tool ? "crosshair" : "default"));
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
@@ -1160,7 +1161,7 @@
     if (e.pointerType !== "mouse" && S.tool && inPlot(p)) setHover(p.x, p.y);
     if (onAxis(p)) { yscale = { y0: p.y, r: curY() }; return; }
     if (S.tool) return;
-    var h = S.mode === "relative" ? null : hitTest(p.x, p.y);
+    var h = hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
       var selD = selected(), ap0 = selD && selD.type === "a" ? arrowPts(GEO, selD) : null;
@@ -1314,15 +1315,15 @@
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
-      S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
+      if (pn === "price") d.mode = S.mode; S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "a") {
       var da = { id: uid(), type: "a", t: pt.t, p: pt.p, ang: Math.PI / 4, pane: pn };
-      S.drawings.push(da); S.sel = da.id; S.tool = null; PREVIEW = null; save();
+      if (pn === "price") da.mode = S.mode; S.drawings.push(da); S.sel = da.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "t") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
       else {
         var d2 = { id: uid(), type: "t", a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
-        S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
+        if (pn === "price") d2.mode = S.mode; S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     } else if (S.tool === "z") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
@@ -1334,7 +1335,7 @@
           p2 = vIn(GEO, pn, clampY(zy1 + 10, pn));
         }
         var dz = { id: uid(), type: "z", p1: p1, p2: p2, pane: pn };
-        S.drawings.push(dz); S.sel = dz.id; S.pending = null; S.tool = null; PREVIEW = null; save();
+        if (pn === "price") dz.mode = S.mode; S.drawings.push(dz); S.sel = dz.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     }
     render();
@@ -1403,7 +1404,7 @@
     if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; S.yOff = 0; }
     S.mode = m === "relative" ? "relative" : "price";
     if (S.mode === "relative" && !S.n) { S.n = S.lastN || 200; S.mult = 1; } // Multiple always has an SMA
-    if (S.mode === "relative") { S.tool = null; S.sel = null; S.pending = null; }
+    S.pending = null; if (S.sel && !visDrawing(selected())) S.sel = null; HOV = null;
     PREVIEW = null;
     render();
   });
