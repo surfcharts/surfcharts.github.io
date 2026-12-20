@@ -86,6 +86,13 @@
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10);
   }
   function lastDayOfMonth(iso) { return addDaysIso(addMonthsIso(iso.slice(0, 8) + "01", 1), -1); }
+  function quarterStart(iso) {
+    var m = /^(\d{4})-(\d{2})/.exec(iso || "");
+    if (!m) return iso;
+    var qm = Math.floor((+m[2] - 1) / 3) * 3 + 1;
+    return m[1] + "-" + (qm < 10 ? "0" : "") + qm + "-01";
+  }
+  function quarterEnd(iso) { return addDaysIso(addMonthsIso(quarterStart(iso), 3), -1); }
   function weekCloseIso(startIso) { return addDaysIso(startIso, 6); }
   function weekStartOnOrBefore(iso) {
     var d = new Date(iso + "T00:00:00Z"), wd = (d.getUTCDay() + 6) % 7;
@@ -137,10 +144,12 @@
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""), mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     return m ? String(+m[3]) + " " + mo[+m[2] - 1] + " " + m[1] : (iso || "");
   }
-  function fmtBarDate(iso, monthly) {
-    if (!monthly) return fmtDay(iso);
+  function fmtBarDate(iso, interval) {
+    if (interval === "weekly" || interval === false) return fmtDay(iso);
     var m = /^(\d{4})-(\d{2})/.exec(iso || ""), mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    return m ? mo[+m[2] - 1] + " " + m[1] : iso;
+    if (!m) return iso;
+    if (interval === "3m") return "Q" + (Math.floor((+m[2] - 1) / 3) + 1) + " " + m[1];
+    return mo[+m[2] - 1] + " " + m[1];
   }
   function rTick(v) { return String(+v.toPrecision(3)) + "x"; }
   function slimTick(x, suffix) { return "$" + (Math.abs(x) >= 10 ? String(Math.round(x)) : String(+x.toPrecision(2))) + suffix; }
@@ -189,11 +198,13 @@
   }
 
   // ---------------------------------------------------------------- data (chart.js applyCard / applyMonthly)
-  function applyLive(W, live, monthly) {
+  function applyLive(W, live, interval) {
     if (!(live && live.price > 0) || !W.length) return;
     var p = live.price, today = new Date(live.at || Date.now()).toISOString().slice(0, 10);
-    var cur = monthly ? today.slice(0, 8) + "01" : weekStartOnOrBefore(today);
-    var lastStart = monthly ? String(W[W.length - 1][0]).slice(0, 8) + "01" : W[W.length - 1][0];
+    var mode = interval === true ? "monthly" : (interval === false ? "weekly" : interval);
+    var cur = mode === "3m" ? quarterStart(today) : (mode === "monthly" ? today.slice(0, 8) + "01" : weekStartOnOrBefore(today));
+    var lastRaw = String(W[W.length - 1][0]);
+    var lastStart = mode === "3m" ? quarterStart(lastRaw) : (mode === "monthly" ? lastRaw.slice(0, 8) + "01" : lastRaw);
     if (lastStart < cur) W.push([cur, p, p, p, p]);
     else { var l = W[W.length - 1]; l[4] = p; l[2] = Math.max(+l[2], p); l[3] = Math.min(+l[3], p); }
   }
@@ -238,21 +249,55 @@
   function noSma(D) { if (D && D.f < 0) { D.f = 0; D.noSma = true; } return D; }
   // Round 18: no SMA selected (naked chart) - every bar has no SMA, plain white, full history by default.
   function naked(D) { if (D && !S.n) { D.sm = D.sm.map(function () { return null; }); D.lastSma = null; if (D.smaWeekly) D.smaWeekly = []; D.f = -1; } return D; }
+  function quarterlyData(wd) {
+    var j = RAW[S.coin + "-monthly"];
+    if (!j || !wd) return null;
+    var M = (j.M || j.W);
+    var W = [];
+    for (var i = 0; i < M.length; i++) {
+      var b = M[i], qs = quarterStart(b[0]), o = +b[1], h = +b[2], l = +b[3], c = +b[4];
+      var last = W.length ? W[W.length - 1] : null;
+      if (!last || last[0] !== qs) W.push([qs, o, h, l, c]);
+      else { last[2] = Math.max(last[2], h); last[3] = Math.min(last[3], l); last[4] = c; }
+    }
+    var cached = W.length ? +W[W.length - 1][4] : null;
+    applyLive(W, LIVE[S.coin], "3m");
+    var wc = [];
+    for (i = 0; i < wd.W.length; i++) if (wd.sm[i] != null) wc.push({ closeIso: weekCloseIso(wd.W[i][0]), sma: wd.sm[i], t: ms(wd.W[i][0]) });
+    var sm = new Array(W.length).fill(null), wi = 0;
+    for (i = 0; i < W.length; i++) {
+      var end = quarterEnd(W[i][0]), best = null;
+      while (wi < wc.length && wc[wi].closeIso <= end) { best = wc[wi]; wi++; }
+      if (best) { sm[i] = best.sma; wi = Math.max(0, wi - 1); }
+    }
+    var f = sm.findIndex(function (v) { return v != null; });
+    var lp = LIVE[S.coin] ? LIVE[S.coin].price : (wd.lastPx || cached);
+    var qcl = W.map(function (b) { return +b[4]; });
+    return { W: W, cl: qcl, op: W.map(function (b) { return +b[1]; }), hi: W.map(function (b) { return +b[2]; }), lo: W.map(function (b) { return +b[3]; }),
+      sm: sm, f: f, rsi: rsiArr(qcl, RSI_N), interval: "3m", lastPx: lp, lastSma: sm[sm.length - 1],
+      smaWeekly: wc.map(function (w) { return { t: w.t, s: w.sma }; }) };
+  }
   function data() {
     var wd = weeklyData();
     if (!wd || !wd.W.length) return null;
     if (S.tf === "weekly") return noSma(naked(wd));
+    if (S.tf === "3m") { var qd = quarterlyData(wd); return qd && qd.W.length ? noSma(naked(qd)) : null; }
     var md = monthlyData(wd);
     return md && md.W.length ? noSma(naked(md)) : null;
   }
-  function barEnd(D, i) { return D.interval === "monthly" ? ms(addMonthsIso(D.W[i][0], 1)) : ms(D.W[i][0]) + WEEK; }
+  function barEnd(D, i) {
+    if (D.interval === "3m") return ms(addMonthsIso(D.W[i][0], 3));
+    if (D.interval === "monthly") return ms(addMonthsIso(D.W[i][0], 1));
+    return ms(D.W[i][0]) + WEEK;
+  }
+  function barDur(D) { return D.interval === "3m" ? 91.31 * DAY : (D.interval === "monthly" ? 30.44 * DAY : WEEK); }
   function fullDomain(D) {
-    var W = D.W, f = D.f, n = W.length - 1, isM = D.interval === "monthly";
-    var first = ms(W[f][0]), lastEnd = barEnd(D, n);
-    var oldT0 = isM ? ms(addMonthsIso(W[f][0], -PADM)) : first - PADW * WEEK;
-    var oldT1 = isM ? ms(addMonthsIso(W[n][0], 1 + PADM)) : ms(W[n][0]) + (1 + PADW) * WEEK;
+    var W = D.W, f = D.f, n = W.length - 1, isM = D.interval === "monthly", isQ = D.interval === "3m";
+    var first = ms(W[f][0]), lastEnd = barEnd(D, n), PADQ = 4;
+    var oldT0 = isQ ? ms(addMonthsIso(W[f][0], -3 * PADQ)) : (isM ? ms(addMonthsIso(W[f][0], -PADM)) : first - PADW * WEEK);
+    var oldT1 = isQ ? ms(addMonthsIso(W[n][0], 3 * (1 + PADQ))) : (isM ? ms(addMonthsIso(W[n][0], 1 + PADM)) : ms(W[n][0]) + (1 + PADW) * WEEK);
     var rf = (oldT1 - lastEnd) / (oldT1 - oldT0);
-    var t0 = isM ? ms(addMonthsIso(W[f][0], -LEFT_BARS)) : first - LEFT_BARS * WEEK;
+    var t0 = isQ ? ms(addMonthsIso(W[f][0], -3 * 2)) : (isM ? ms(addMonthsIso(W[f][0], -LEFT_BARS)) : first - LEFT_BARS * WEEK);
     return { t0: t0, t1: t0 + (lastEnd - t0) / (1 - rf), lastEnd: lastEnd, rf: rf };
   }
   // Free navigation: X may zoom out to the whole history and pan so that up to FUTURE_FRAC of the visible
@@ -260,14 +305,15 @@
   var FUTURE_FRAC = 0.85, LEFT_SLACK = 0.5;
   // Widest zoom-out: 1.5x the default span, or enough to show the whole history back to the first candle (round 15).
   function maxSpan(D) {
-    var dom = fullDomain(D), isM = D.interval === "monthly";
-    var whole = (dom.lastEnd - ms(D.W[0][0]) + LEFT_BARS * (isM ? 30.44 * DAY : WEEK)) / (1 - dom.rf);
+    var dom = fullDomain(D);
+    var whole = (dom.lastEnd - ms(D.W[0][0]) + LEFT_BARS * barDur(D)) / (1 - dom.rf);
     return Math.max(dom.t1 - dom.t0, whole); // full zoom-out frames the whole history (default right margin)
   }
   function clampView(v, D) {
     if (!v) return null;
-    var dom = fullDomain(D), isM = D.interval === "monthly";
-    var span = Math.max(isM ? 10 * 30.44 * DAY : 12 * WEEK, v.t1 - v.t0);
+    var dom = fullDomain(D), bar = barDur(D);
+    var minSpan = D.interval === "3m" ? 6 * bar : (D.interval === "monthly" ? 10 * bar : 12 * WEEK);
+    var span = Math.max(minSpan, v.t1 - v.t0);
     var first = ms(D.W[0][0]), want = span;
     span = Math.min(span, maxSpan(D));
     // Span capped at full zoom-out: keep the view's centre (not its left edge), so more wheel-out does not drift left.
@@ -275,7 +321,7 @@
     // TradingView-like: the first candle can reach at most the middle of the plot; as the view widens to the
     // full history, the left slack shrinks to the default few bars and the right space to the default margin.
     var full = dom.t1 - dom.t0, mx = maxSpan(D), k = mx > full ? Math.max(0, Math.min(1, (span - full) / (mx - full))) : (span >= mx ? 1 : 0);
-    var bar = isM ? 30.44 * DAY : WEEK, slack = Math.max(LEFT_BARS * bar, LEFT_SLACK * (1 - k) * span);
+    var slack = Math.max(LEFT_BARS * bar, LEFT_SLACK * (1 - k) * span);
     var lo = first - slack, hi = dom.lastEnd + (FUTURE_FRAC * (1 - k) + dom.rf * k) * span;
     if (hi - lo < span) lo = hi - span;
     var t0 = Math.max(lo, Math.min(vt0, hi - span));
@@ -552,21 +598,63 @@
   // Screen Y of a drawing value in its pane, and back.
   function yIn(G, pane, v) { return pane === "rsi" ? G.RY(v) : G.Y(v); }
   function vIn(G, pane, y) { return pane === "rsi" ? G.iRY(y) : G.iY(y); }
+  function drawArrowHead(x, x1, y1, x2, y2, len, hw) {
+    var ang = Math.atan2(y2 - y1, x2 - x1);
+    if (!isFinite(ang)) return;
+    x.save();
+    x.fillStyle = DRAW_C;
+    x.beginPath();
+    x.moveTo(x2, y2);
+    x.lineTo(x2 - len * Math.cos(ang) + hw * Math.sin(ang), y2 - len * Math.sin(ang) - hw * Math.cos(ang));
+    x.lineTo(x2 - len * Math.cos(ang) - hw * Math.sin(ang), y2 - len * Math.sin(ang) + hw * Math.cos(ang));
+    x.closePath();
+    x.fill();
+    x.restore();
+  }
   function drawDrawings(x, G, pane, opts, isRel) {
     if (isRel) return;
     var lw = G.mob ? 1.75 : 2;
-    x.lineWidth = lw; x.strokeStyle = DRAW_C; x.lineCap = "round"; x.setLineDash([]);
+    var aLen = G.share ? 14 : (G.mob ? 10 : 12), aHw = G.share ? 6 : (G.mob ? 4.5 : 5);
+    x.lineCap = "round"; x.setLineDash([]);
     S.drawings.forEach(function (d) {
       if (paneOf(d) !== pane) return;
-      var hov = opts.ui && HOV === d.id && d.id !== S.sel && !S.tool;
+      var sel = opts.ui && d.id === S.sel;
+      var hov = opts.ui && HOV === d.id && !sel && !S.tool;
+      if (d.type === "z") {
+        var y1 = yIn(G, pane, d.p1), y2 = yIn(G, pane, d.p2);
+        var yTop = Math.min(y1, y2), yBot = Math.max(y1, y2);
+        x.fillStyle = "rgba(195,202,211,0.14)";
+        x.fillRect(G.L, yTop, G.R - G.L, Math.max(1, yBot - yTop));
+        x.lineWidth = 1.5; x.strokeStyle = sel ? DRAW_C : "rgba(195,202,211,0.65)";
+        x.beginPath();
+        x.moveTo(G.L, yTop); x.lineTo(G.R, yTop);
+        x.moveTo(G.L, yBot); x.lineTo(G.R, yBot);
+        x.stroke();
+        if (hov) {
+          [{ x: (G.L + G.R) / 2, y: y1 }, { x: (G.L + G.R) / 2, y: y2 }].forEach(function (h) {
+            x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
+            x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = DRAW_C; x.stroke();
+          });
+        }
+        return;
+      }
       // Hovered line keeps its normal stroke (#C3CAD3, normal width); only handles + pointer cursor cue it.
       x.lineWidth = lw; x.strokeStyle = DRAW_C;
       x.beginPath();
-      if (d.type === "h") { var y = yIn(G, pane, d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); }
-      else { x.moveTo(G.X(d.a.t), yIn(G, pane, d.a.p)); x.lineTo(G.X(d.b.t), yIn(G, pane, d.b.p)); }
-      x.stroke();
+      if (d.type === "h") {
+        var y = yIn(G, pane, d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); x.stroke();
+      } else if (d.type === "a") {
+        var ax1 = G.X(d.a.t), ay1 = yIn(G, pane, d.a.p), ax2 = G.X(d.b.t), ay2 = yIn(G, pane, d.b.p);
+        var dist = Math.hypot(ax2 - ax1, ay2 - ay1);
+        var trim = dist > aLen ? aLen * 0.72 : 0;
+        var sx2 = dist > 0 ? ax2 - (ax2 - ax1) / dist * trim : ax2;
+        var sy2 = dist > 0 ? ay2 - (ay2 - ay1) / dist * trim : ay2;
+        x.moveTo(ax1, ay1); x.lineTo(sx2, sy2); x.stroke();
+        if (dist > 2) drawArrowHead(x, ax1, ay1, ax2, ay2, aLen, aHw);
+      } else {
+        x.moveTo(G.X(d.a.t), yIn(G, pane, d.a.p)); x.lineTo(G.X(d.b.t), yIn(G, pane, d.b.p)); x.stroke();
+      }
       if (hov) {
-        // Subtle hover cue: small #C3CAD3 handles (endpoints for a trend line, centre for a horizontal line).
         var hp = d.type === "h" ? [{ x: (G.L + G.R) / 2, y: yIn(G, pane, d.p) }] : [{ x: G.X(d.a.t), y: yIn(G, pane, d.a.p) }, { x: G.X(d.b.t), y: yIn(G, pane, d.b.p) }];
         hp.forEach(function (h) {
           x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
@@ -581,7 +669,10 @@
         x.beginPath(); x.arc(h.x, h.y, G.mob ? 7 : 6, 0, Math.PI * 2);
         x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = INK; x.stroke();
       });
-      if (S.pending && paneOf(S.pending) === pane) { x.beginPath(); x.arc(G.X(S.pending.t), yIn(G, pane, S.pending.p), G.mob ? 7 : 6, 0, Math.PI * 2); x.fillStyle = INK; x.fill(); }
+      if (S.pending && paneOf(S.pending) === pane) {
+        var px0 = S.tool === "z" ? (G.L + G.R) / 2 : G.X(S.pending.t);
+        x.beginPath(); x.arc(px0, yIn(G, pane, S.pending.p), G.mob ? 7 : 6, 0, Math.PI * 2); x.fillStyle = INK; x.fill();
+      }
     }
   }
   // RSI 14 pane: divider, auto-fitted axis (70 / 30 dashed guides), white RSI line, tight muted label, its drawings.
@@ -642,7 +733,7 @@
     F(600, tt); Tx(title, G.Pd, ty, INK);
     var tw = x.measureText(title).width;
     F(500, G.share ? 18 : (G.mob ? 11 : 14));
-    Tx(S.tf === "monthly" ? "Monthly" : "Weekly", G.Pd + tw + (G.share ? 14 : 8), ty, WMC);
+    Tx(S.tf === "3m" ? "3M" : (S.tf === "monthly" ? "Monthly" : "Weekly"), G.Pd + tw + (G.share ? 14 : 8), ty, WMC);
     lockup(x, G, F, Tx, G.share ? G.W - 56 : G.R, G.share ? ty - Math.round((36 - 20) * 0.75) + 26 : ty, G.share ? WMC : WMC);
 
     // Price grid (Regular) or multiple grid with the 1x line and dashed N x line (Multiple, as chart.js).
@@ -788,10 +879,24 @@
   // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
   function drawPreviewIn(x, G, isRel) {
     if (!PREVIEW || isRel || !inPlot(PREVIEW)) return;
+    var dash = G.mob ? [3, 3] : [5, 4], lw = G.mob ? 1.75 : 2;
     x.save();
     x.lineCap = "round";
-    if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, DRAW_C, G.mob ? 1.75 : 2, G.mob ? [3, 3] : [5, 4]);
-    else if (S.tool === "t" && S.pending) dashed(x, function () { x.moveTo(G.X(S.pending.t), yIn(G, paneOf(S.pending), S.pending.p)); x.lineTo(PREVIEW.x, PREVIEW.y); }, DRAW_C, G.mob ? 1.75 : 2, G.mob ? [3, 3] : [5, 4]);
+    if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, DRAW_C, lw, dash);
+    else if ((S.tool === "t" || S.tool === "a") && S.pending) {
+      var sx = G.X(S.pending.t), sy = yIn(G, paneOf(S.pending), S.pending.p);
+      dashed(x, function () { x.moveTo(sx, sy); x.lineTo(PREVIEW.x, PREVIEW.y); }, DRAW_C, lw, dash);
+      if (S.tool === "a" && Math.hypot(PREVIEW.x - sx, PREVIEW.y - sy) > 2) drawArrowHead(x, sx, sy, PREVIEW.x, PREVIEW.y, G.mob ? 10 : 12, G.mob ? 4.5 : 5);
+    } else if (S.tool === "z") {
+      if (!S.pending) dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, "rgba(195,202,211,0.7)", 1.5, dash);
+      else {
+        var zy1 = yIn(G, paneOf(S.pending), S.pending.p), zy2 = PREVIEW.y;
+        var yTop = Math.min(zy1, zy2), yBot = Math.max(zy1, zy2);
+        x.fillStyle = "rgba(195,202,211,0.14)";
+        x.fillRect(G.L, yTop, G.R - G.L, Math.max(1, yBot - yTop));
+        dashed(x, function () { x.moveTo(G.L, yTop); x.lineTo(G.R, yTop); x.moveTo(G.L, yBot); x.lineTo(G.R, yBot); }, "rgba(195,202,211,0.75)", 1.5, dash);
+      }
+    }
     x.restore();
   }
   function drawPreview(x, G) { drawPreviewIn(x, G, S.mode === "relative"); }
@@ -835,7 +940,7 @@
     var rows = [[cd.unit || "Price", fmtV(q.p), INK]];
     if (S.n) rows.push([SMAS[S.n] + " SMA", q.s != null ? fmtV(q.s) : "\u2014", INK], ["Multiple", q.r != null ? q.r.toFixed(2) + "x" : "\u2014", q.r != null ? colorOf(q.r) : INK]);
     if (G.rsi) rows.push(["RSI", q.rsi != null ? q.rsi.toFixed(1) : "\u2014", INK]);
-    var title = fmtBarDate(q.t, D.interval === "monthly");
+    var title = fmtBarDate(q.t, D.interval);
     x.font = "600 " + fsz + "px " + FONT;
     var lw = x.measureText(title).width, vw = 0, kw = 0;
     rows.forEach(function (rw) {
@@ -862,17 +967,18 @@
     });
     return { rows: rows.map(function (rw) { return rw[0] + ": " + rw[1]; }), t: q.t, p: q.p, s: q.s, r: q.r, rsi: q.rsi, x: q.cx, y: q.yp, box: { x: bx, y: by, w: bw, h: bh } };
   }
+  var HOV_K = null;
   function setHov(p, mouse) {
-    var id = null;
+    var id = null, hk = null;
     if (p && mouse && !S.tool && S.mode !== "relative" && !pan && !drag && !yscale && !pinch && inPlot(p)) {
-      var h = hitTest(p.x, p.y); if (h) id = h.id;
+      var h = hitTest(p.x, p.y); if (h) { id = h.id; hk = h.k; }
     }
-    if (id === HOV) return;
-    HOV = id; render();
+    if (id === HOV && hk === HOV_K) return;
+    HOV = id; HOV_K = hk; render();
   }
   var praf = 0;
   function setPreview(p) {
-    var pn = p && inPlot(p) ? (S.tool === "t" && S.pending ? paneOf(S.pending) : paneAt(p)) : null;
+    var pn = p && inPlot(p) ? ((S.tool === "t" || S.tool === "a" || S.tool === "z") && S.pending ? paneOf(S.pending) : paneAt(p)) : null;
     var v = S.tool && pn ? { x: clampX(p.x), y: clampY(p.y, pn), pane: pn } : null;
     if (!v && !PREVIEW) return;
     if (v && PREVIEW && v.x === PREVIEW.x && v.y === PREVIEW.y) return;
@@ -892,14 +998,18 @@
   function syncUi() {
     var rel = S.mode === "relative";
     document.getElementById("b-del").hidden = !S.sel || rel;
-    document.getElementById("g-tool").hidden = rel;
-    var stp = document.getElementById("sep-tool"); if (stp) stp.hidden = rel;
+    var secTool = document.getElementById("sec-tool"); if (secTool) secTool.hidden = rel;
     document.getElementById("mult-val").textContent = S.mult + "x";
     document.getElementById("mult-dn").disabled = !S.n || S.mult <= MULT_MIN;
     document.getElementById("mult-up").disabled = !S.n || S.mult >= MULT_MAX;
     document.querySelector(".stepper").classList.toggle("off", !S.n);
     document.getElementById("coin").value = S.coin;
-    [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["g-sma", "sma", S.n ? String(S.n) : ""]].forEach(function (g) {
+    var smaBtn = document.getElementById("b-sma"), smaLbl = document.getElementById("sma-lbl");
+    if (smaLbl) smaLbl.textContent = S.n ? SMAS[S.n] : "SMA";
+    if (smaBtn) smaBtn.classList.toggle("active", !!S.n);
+    var offBtn = document.querySelector('#sma-pop [data-sma=""]');
+    if (offBtn) offBtn.disabled = rel;
+    [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["sma-pop", "sma", S.n ? String(S.n) : ""]].forEach(function (g) {
       document.querySelectorAll("#" + g[0] + " [data-" + g[1] + "]").forEach(function (b) {
         b.setAttribute("aria-checked", b.getAttribute("data-" + g[1]) === g[2] ? "true" : "false");
       });
@@ -908,7 +1018,8 @@
     document.querySelectorAll("#g-tool [data-tool]").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
-    cv.style.cursor = drag && drag.moved ? "grabbing" : (HOV && !S.tool && S.mode !== "relative" ? "pointer" : (S.tool ? "crosshair" : "default"));
+    var hovCur = HOV_K === "p1" || HOV_K === "p2" ? "ns-resize" : "pointer";
+    cv.style.cursor = drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV && !S.tool && S.mode !== "relative" ? hovCur : (S.tool ? "crosshair" : "default"));
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
@@ -917,6 +1028,7 @@
     var pn = paneOf(d);
     if (!shown(d, G)) return [];
     if (d.type === "h") return [{ k: "body", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p) }];
+    if (d.type === "z") return [{ k: "p1", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p1) }, { k: "p2", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p2) }];
     return [{ k: "a", pane: pn, x: G.X(d.a.t), y: yIn(G, pn, d.a.p) }, { k: "b", pane: pn, x: G.X(d.b.t), y: yIn(G, pn, d.b.p) }];
   }
   function distSeg(px, py, ax, ay, bx, by) {
@@ -924,15 +1036,14 @@
     var u = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
     return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
   }
-  var HIT = 24;
+  var HIT = 24, EDGE_HIT = 10;
   function hitTest(px, py) {
-    // Trend endpoints of ANY trend line (selected or not) take priority over body hits, so the first
-    // press on an endpoint selects the line and drags only that endpoint.
-    // Only lines of the pane under the pointer (RSI-pane lines only while the pane is open).
+    // Endpoints of trend/arrow lines and edges of horizontal zones take priority over body hits,
+    // so first-click drags resize/reposition endpoints cleanly.
     var here = paneNear(py);
     var eb = null, ed = HIT;
     S.drawings.forEach(function (d) {
-      if (d.type !== "t" || paneOf(d) !== here || !shown(d)) return;
+      if ((d.type !== "t" && d.type !== "a") || paneOf(d) !== here || !shown(d)) return;
       ["a", "b"].forEach(function (k) {
         var dd = Math.hypot(px - GEO.X(d[k].t), py - yIn(GEO, here, d[k].p));
         if (dd <= ed) { ed = dd; eb = { id: d.id, k: k }; }
@@ -941,9 +1052,22 @@
     if (eb) return eb;
     var hs = handles(GEO);
     for (var i = 0; i < hs.length; i++) if (hs[i].pane === here && Math.hypot(px - hs[i].x, py - hs[i].y) <= HIT) return { id: S.sel, k: hs[i].k };
+    var zb = null, zd = EDGE_HIT;
+    S.drawings.forEach(function (d) {
+      if (d.type !== "z" || paneOf(d) !== here || !shown(d)) return;
+      var d1 = Math.abs(py - yIn(GEO, here, d.p1)), d2 = Math.abs(py - yIn(GEO, here, d.p2));
+      if (d1 <= zd) { zd = d1; zb = { id: d.id, k: "p1" }; }
+      if (d2 <= zd) { zd = d2; zb = { id: d.id, k: "p2" }; }
+    });
+    if (zb) return zb;
     var best = null, bd = HIT;
     S.drawings.forEach(function (d) {
       if (paneOf(d) !== here || !shown(d)) return;
+      if (d.type === "z") {
+        var y1 = yIn(GEO, here, d.p1), y2 = yIn(GEO, here, d.p2);
+        if (py >= Math.min(y1, y2) && py <= Math.max(y1, y2) && !best) best = { id: d.id, k: "body" };
+        return;
+      }
       var dd = d.type === "h" ? Math.abs(py - yIn(GEO, here, d.p)) : distSeg(px, py, GEO.X(d.a.t), yIn(GEO, here, d.a.p), GEO.X(d.b.t), yIn(GEO, here, d.b.p));
       if (dd <= bd) { bd = dd; best = { id: d.id, k: "body" }; }
     });
@@ -1052,7 +1176,17 @@
       drag.moved = true;
       var dd = selected(), o = drag.orig, pn = paneOf(dd);
       if (dd.type === "h") dd.p = vIn(GEO, pn, clampY(p.y, pn));
-      else if (drag.k === "a" || drag.k === "b") dd[drag.k] = { t: GEO.iX(clampX(p.x)), p: vIn(GEO, pn, clampY(p.y, pn)) };
+      else if (dd.type === "z") {
+        if (drag.k === "p1" || drag.k === "p2") dd[drag.k] = vIn(GEO, pn, clampY(p.y, pn));
+        else if (pn === "rsi") {
+          var dvz = GEO.iRY(p.y) - GEO.iRY(drag.y0);
+          dd.p1 = o.p1 + dvz; dd.p2 = o.p2 + dvz;
+        } else {
+          var dlz = Math.log10(GEO.iY(p.y)) - Math.log10(GEO.iY(drag.y0));
+          dd.p1 = Math.pow(10, Math.log10(o.p1) + dlz);
+          dd.p2 = Math.pow(10, Math.log10(o.p2) + dlz);
+        }
+      } else if (drag.k === "a" || drag.k === "b") dd[drag.k] = { t: GEO.iX(clampX(p.x)), p: vIn(GEO, pn, clampY(p.y, pn)) };
       else if (pn === "rsi") {
         // RSI pane: linear shift in RSI units.
         var dtr = GEO.iX(p.x) - GEO.iX(drag.x0), dv = GEO.iRY(p.y) - GEO.iRY(drag.y0);
@@ -1117,16 +1251,28 @@
     }
     var pn = paneAt(p);
     if (!pn) return;
-    if (S.tool === "t" && S.pending) pn = paneOf(S.pending); // a trend line stays in the pane it started in
+    if ((S.tool === "t" || S.tool === "a" || S.tool === "z") && S.pending) pn = paneOf(S.pending);
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
       S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
-    } else if (S.tool === "t") {
+    } else if (S.tool === "t" || S.tool === "a") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
       else {
-        var d2 = { id: uid(), type: "t", a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
+        var d2 = { id: uid(), type: S.tool, a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
         S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
+      }
+    } else if (S.tool === "z") {
+      if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
+      else {
+        var zy1 = yIn(GEO, pn, S.pending.p), zy2 = clampY(p.y, pn);
+        var p1 = S.pending.p, p2 = pt.p;
+        if (Math.abs(zy2 - zy1) < 6) {
+          p1 = vIn(GEO, pn, clampY(zy1 - 10, pn));
+          p2 = vIn(GEO, pn, clampY(zy1 + 10, pn));
+        }
+        var dz = { id: uid(), type: "z", p1: p1, p2: p2, pane: pn };
+        S.drawings.push(dz); S.sel = dz.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     }
     render();
@@ -1148,7 +1294,25 @@
     S.drawings = S.drawings.filter(function (d) { return d.id !== S.sel; });
     S.sel = null; save(); render();
   }
+  var smaPop = document.getElementById("sma-pop"), smaBtnEl = document.getElementById("b-sma");
+  function closeSmaPop() {
+    if (!smaPop || smaPop.hidden) return;
+    smaPop.hidden = true;
+    if (smaBtnEl) smaBtnEl.setAttribute("aria-expanded", "false");
+  }
+  function openSmaPop() {
+    if (!smaPop || !smaBtnEl) return;
+    smaPop.hidden = false;
+    smaBtnEl.setAttribute("aria-expanded", "true");
+    var r = smaBtnEl.getBoundingClientRect(), ph = smaPop.offsetHeight || 190;
+    smaPop.style.left = Math.round(r.right + 6) + "px";
+    smaPop.style.top = Math.max(8, Math.min(Math.round(r.top), window.innerHeight - ph - 8)) + "px";
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (smaPop && !smaPop.hidden && !smaPop.contains(e.target) && e.target !== smaBtnEl && !smaBtnEl.contains(e.target)) closeSmaPop();
+  });
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && smaPop && !smaPop.hidden) { closeSmaPop(); return; }
     if (e.key === "Escape" && (S.tool || S.pending)) { S.tool = null; S.pending = null; PREVIEW = null; render(); return; }
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     var t = e.target, tag = t && t.tagName;
@@ -1193,10 +1357,20 @@
     }
     PREVIEW = null; render();
   });
-  onGroup("g-sma", "sma", function (n) {
-    n = +n;
-    if (S.n === n && S.mode !== "relative") { S.n = null; S.mult = 1; } // click the active SMA again: back to naked
-    else { S.n = n; S.lastN = n; }
+  if (smaBtnEl) smaBtnEl.addEventListener("click", function () {
+    if (smaPop.hidden) openSmaPop(); else closeSmaPop();
+  });
+  if (smaPop) smaPop.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sma]");
+    if (!b || b.disabled) return;
+    var raw = b.getAttribute("data-sma");
+    if (!raw) {
+      if (S.mode !== "relative") { S.n = null; S.mult = 1; }
+    } else {
+      var n = +raw;
+      S.n = n; S.lastN = n;
+    }
+    closeSmaPop();
     render();
   });
   onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; PREVIEW = null; if (S.tool) S.sel = null; render(); });
@@ -1258,7 +1432,7 @@
   }
 
   var rt = null;
-  window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(render, 50); });
+  window.addEventListener("resize", function () { closeSmaPop(); clearTimeout(rt); rt = setTimeout(render, 50); });
   if (window.ResizeObserver) new ResizeObserver(function () { render(); }).observe(cv.parentNode);
 
   // QA hook (read-only helpers used by the test script).
@@ -1281,6 +1455,7 @@
     rsiTop: function () { return GEO && GEO.rsi ? { RT: GEO.RT, y100: GEO.RY(100), y0: GEO.RY(0), RB: GEO.RB } : null; },
     rsi: function () { var D = data(); return D && { t: D.W.map(function (b) { return b[0]; }), cl: D.cl, rsi: D.rsi }; },
     first: function () { var D = data(); return D && { first: D.W[0][0], maStart: D.noSma ? null : D.W[D.f][0], noSma: !!D.noSma, last: D.W[D.W.length - 1] }; },
+    bars: function () { var D = data(); return D && { count: D.W.length, first: D.W[0], last: D.W[D.W.length - 1], rsiLast: D.rsi[D.rsi.length - 1] }; },
     pieces: function () { return LAST ? LAST.pieces : []; },
     metrics: function () { return LAST && { price: LAST.price, sma: LAST.sma, mult: LAST.mult }; },
     drawColor: function () { return DRAW_C; },
