@@ -457,7 +457,7 @@
     G.yr = mob ? 14 : 19;
     G.ml = mob ? 9.5 : 12.5; G.mv = mob ? 16 : 22;
     G.mly = mob ? 15 : 19; G.mvy = mob ? 33 : 44;
-    var fourMob = mob && G.rsi && !G.naked;
+    var fourMob = mob && !G.naked; // mobile: 3 or 4 metric cells always wrap into 2 rows
     var rowH = G.mvy + (mob ? 9 : 14);
     var metricsH = (mob ? 43 : 56) + (fourMob ? rowH : 0);
     var yrToLeg = mob ? 24 : 34, legToNy = mob ? 12 : 18;
@@ -784,17 +784,21 @@
     Tx("RSI 14", G.L + (G.mob ? 5 : 7), G.RT + (G.share ? 14 : (G.mob ? 10 : 12)), "rgba(195,202,211,0.75)");
   }
 
+  var HDR = {}, GEO_HDR_G = null; // QA: on-screen header geometry
   var OUTG = []; // QA: layouts of the last renders (screen + share)
 
   // ---------------------------------------------------------------- render
-  function lockup(x, G, F, Tx, rightX, baseY, col) {
-    F(500, 13);
+  function lockup(x, G, F, Tx, rightX, baseY, col, k) {
+    // k: mobile scale (handle font / pfp / gap); desktop and Share keep 13 / 22 / 7.
+    var hf = k ? k.hf : 13, pd = k ? k.pd : PFP_D_MAIN, pg = k ? k.pg : PFP_GAP_MAIN;
+    F(500, hf);
     Tx("@_CryptoSurf", rightX, baseY, col, "right");
+    var hw = x.measureText("@_CryptoSurf").width;
+    if (G === GEO_HDR_G) HDR.lockL = rightX - hw - pg - pd;
     if (PFP.complete && PFP.naturalWidth) {
-      var hw = x.measureText("@_CryptoSurf").width;
-      var cy = baseY - 13 * 0.36; // handle cap-height midpoint, as chart.js
-      var px0 = rightX - hw - PFP_GAP_MAIN - PFP_D_MAIN, py0 = cy - PFP_D_MAIN / 2;
-      var sc = PFP_SCALE || 1, tp = Math.max(1, Math.round(PFP_D_MAIN * sc));
+      var cy = baseY - hf * 0.36; // handle cap-height midpoint, as chart.js
+      var px0 = rightX - hw - pg - pd, py0 = cy - pd / 2;
+      var sc = PFP_SCALE || 1, tp = Math.max(1, Math.round(pd * sc));
       var bmp = pfpBitmap(tp);
       x.save(); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
       x.drawImage(bmp, Math.round(px0 * sc) / sc, Math.round(py0 * sc) / sc, tp / sc, tp / sc);
@@ -810,11 +814,24 @@
     // Header: title + timeframe left, pfp + handle right.
     var tt = G.share ? 36 : (G.mob ? 16 : 22), ty = G.share ? 80 : (G.mob ? 26 : 38);
     var title = S.mode === "relative" ? cd.name + " vs " + smaL + " SMA" : cd.name;
+    var tfTxt = S.tf === "3m" ? "3M" : (S.tf === "monthly" ? "Monthly" : "Weekly");
+    var tfs = G.share ? 18 : (G.mob ? 11 : 14), tg = G.share ? 14 : 8, lk = null;
+    if (G.mob) {
+      // Mobile: smaller lockup; shrink title / tf / lockup together until >= 16px clear of the lockup.
+      for (var ks = 1; ks >= 0.7; ks -= 0.05) {
+        tt = 15 * ks; tfs = 10.5 * ks; tg = 6 * ks; lk = { hf: 11 * ks, pd: 18 * ks, pg: 5 * ks };
+        F(600, tt); var tw0 = x.measureText(title).width; F(500, tfs); var fw0 = x.measureText(tfTxt).width;
+        F(500, lk.hf); var lw0 = x.measureText("@_CryptoSurf").width + lk.pg + lk.pd;
+        if (G.R - lw0 - (G.Pd + tw0 + tg + fw0) >= 16) break;
+      }
+    }
     F(600, tt); Tx(title, G.Pd, ty, INK);
     var tw = x.measureText(title).width;
-    F(500, G.share ? 18 : (G.mob ? 11 : 14));
-    Tx(S.tf === "3m" ? "3M" : (S.tf === "monthly" ? "Monthly" : "Weekly"), G.Pd + tw + (G.share ? 14 : 8), ty, WMC);
-    lockup(x, G, F, Tx, G.share ? G.W - 56 : G.R, G.share ? ty - Math.round((36 - 20) * 0.75) + 26 : ty, G.share ? WMC : WMC);
+    F(500, tfs);
+    Tx(tfTxt, G.Pd + tw + tg, ty, WMC);
+    if (!G.share) { GEO_HDR_G = G; HDR = { leftEnd: G.Pd + tw + tg + x.measureText(tfTxt).width }; }
+    lockup(x, G, F, Tx, G.share ? G.W - 56 : G.R, G.share ? ty - Math.round((36 - 20) * 0.75) + 26 : ty, G.share ? WMC : WMC, lk);
+    if (!G.share) HDR.gap = HDR.lockL - HDR.leftEnd;
 
     // Price grid (Regular) or multiple grid with the 1x line and dashed N x line (Multiple, as chart.js).
     F(400, G.fs);
@@ -919,7 +936,7 @@
     var nums = S.n ? [[lab[0], fmtV(price), INK], [smaL + " SMA", fmtV(smaV), INK], [lab[1] + smaL, hasM ? mult.toFixed(2) + "x" : "\u2014", zc]] : [[lab[0], fmtV(price), INK]];
     // Round 17: RSI on adds a 4th cell with the latest RSI 14 of the active timeframe (1 decimal, as the info box).
     if (S.rsi) { var rv = D.rsi[D.rsi.length - 1]; nums.push(["RSI 14", rv != null ? rv.toFixed(1) : "\u2014", WHITE]); }
-    var two = G.mob && nums.length === 4;           // mobile with RSI: 2 x 2 grid
+    var two = G.mob && nums.length >= 3;           // mobile, 3-4 cells: 2-column grid, 2 rows
     var cw = (G.W - 2 * G.Pd) / (two ? 2 : nums.length);
     var rowH = G.mvy + (G.mob ? 9 : 14);
     nums.forEach(function (q, j) {
@@ -930,7 +947,7 @@
     F(800, G.mv);
     var mW = nums[2] ? x.measureText(nums[2][1]).width : 0;
     F(700, Math.round(G.mv * 0.62));
-    if (hasM && S.n) Tx("(" + pctText(mult) + ")", G.Pd + 2 * cw + mW + (G.mob ? 5 : 10), G.ny + G.mvy + (two ? rowH : 0), zc);
+    if (hasM && S.n) Tx("(" + pctText(mult) + ")", G.Pd + (two ? 0 : 2 * cw) + mW + (G.mob ? 5 : 10), G.ny + G.mvy + (two ? rowH : 0), zc);
     OUTG.push([G, null]); if (OUTG.length > 4) OUTG.shift();
     return { ticks: G.tickLabels || [], nums: nums.map(function (q) { return q[1]; }), pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
@@ -949,6 +966,13 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     GEO = scales(G, D);
+    // BTC ratios: widen the left margin to the widest tick label (e.g. 0.00000001 when zoomed out).
+    if (S.mode !== "relative" && curFmt() === "sats") {
+      ctx.font = "400 " + G.fs + "px " + FONT;
+      var tmw = 0; priceTicks(GEO).forEach(function (v) { tmw = Math.max(tmw, ctx.measureText(tickV(v)).width); });
+      var needL = Math.ceil(tmw) + 6 + 6;
+      if (needL > G.L) { G = layout(w, false, h); G.L = needL; GEO = scales(G, D); }
+    }
     PFP_SCALE = dpr;
     LAST = draw(ctx, GEO, D, { ui: true, dpr: dpr });
     LAST.hover = drawHover(ctx, GEO, D);
@@ -1601,6 +1625,7 @@
     screenInfo: function () { return LAST && { mode: LAST.mode, style: LAST.style, tf: LAST.tf, t0: LAST.t0, t1: LAST.t1, n: LAST.n, m: LAST.m, nd: LAST.nd }; },
     shareInfo: function () { return LASTSHARE && { mode: LASTSHARE.mode, style: LASTSHARE.style, tf: LASTSHARE.tf, t0: LASTSHARE.t0, t1: LASTSHARE.t1, n: LASTSHARE.n, m: LASTSHARE.m, nd: LASTSHARE.nd, legend: LASTSHARE.legend, W: LASTSHARE.W }; },
     shareDataUrl: function () { return shareCanvas().toDataURL("image/png"); },
+    hdr: function () { return JSON.parse(JSON.stringify(HDR)); },
     ready: function () { return !!(RAW[S.coin + "-weekly"] && RAW[S.coin + "-monthly"] && GEO); },
   };
 
