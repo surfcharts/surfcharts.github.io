@@ -1504,9 +1504,18 @@
   document.getElementById("b-share").addEventListener("click", function () { downloadPng(); });
 
   function getJson(url) { return fetch(url, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
+  function resolveSymbol(raw) {
+    if (!raw) return null;
+    var norm = String(raw).toLowerCase().replace(/[^a-z0-9]/g, "");
+    for (var i = 0; i < COINS.length; i++) {
+      if (COINS[i].id === norm || COINS[i].name.toLowerCase().replace(/[^a-z0-9]/g, "") === norm) return COINS[i].id;
+    }
+    return null;
+  }
   function setCoin(c) {
     if (!coinDef(c)) return;
     S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; S.view = null; S.yv = null; S.yOff = 0; S.drawings = load(c);
+    try { localStorage.setItem("surfcharts.draw.v1.lastCoin", c); } catch (e) {}
     syncUi();
     if (RAW[c + "-weekly"] && RAW[c + "-monthly"]) { render(); return; }
     Promise.all([getJson("data/" + c + "-weekly.json"), getJson("data/" + c + "-monthly.json")]).then(function (js) {
@@ -1595,5 +1604,13 @@
     ready: function () { return !!(RAW[S.coin + "-weekly"] && RAW[S.coin + "-monthly"] && GEO); },
   };
 
-  setCoin("btc");
+  var initCoin = null;
+  try {
+    var sp = new URLSearchParams(window.location.search);
+    initCoin = resolveSymbol(sp.get("symbol"));
+  } catch (e) {}
+  if (!initCoin) {
+    try { initCoin = resolveSymbol(localStorage.getItem("surfcharts.draw.v1.lastCoin")); } catch (e) {}
+  }
+  setCoin(initCoin || "btc");
 })();

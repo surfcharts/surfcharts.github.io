@@ -4,10 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SurfCharts</title>
-  <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SurfCharts">
+  <meta name="theme-color" content="#0c0f14">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="draw.css?v=21">
-  <style>@media (max-width: 720px) { #coin.select { flex: 0 0 auto; width: 96px; max-width: 96px; padding: 0 22px 0 9px; background-position: right 8px center; } }</style>
+  <style>
+    body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    .top-sym { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .wl-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ax); text-decoration: none; flex-shrink: 0; }
+    .wl-btn:hover { background: #1a2028; color: var(--ink); }
+    .wl-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+    @media (max-width: 720px) {
+      .top-sym { gap: 6px; }
+      .wl-btn { width: 28px; height: 28px; }
+      #coin.select { flex: 0 0 auto; width: 96px; max-width: 96px; padding: 0 22px 0 9px; background-position: right 8px center; }
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -48,8 +64,17 @@
       </div>
     </div>
     <div class="top-right">
-      <label class="sr-only" for="coin">Symbol</label>
-      <select id="coin" class="select"></select>
+      <div class="top-sym">
+        <a href="/app/" class="wl-btn" id="b-wl" title="Watchlist" aria-label="Watchlist">
+          <svg viewBox="0 0 18 18" width="15" height="15" aria-hidden="true">
+            <line x1="3" y1="4.5" x2="15" y2="4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="3" y1="9" x2="15" y2="9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="3" y1="13.5" x2="15" y2="13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </a>
+        <label class="sr-only" for="coin">Symbol</label>
+        <select id="coin" class="select"></select>
+      </div>
       <button type="button" class="share" id="b-share">Share PNG</button>
     </div>
   </header>
@@ -124,6 +149,6 @@
     <button type="button" role="menuitemradio" aria-checked="false" data-sma="260">5Y</button>
   </div>
 
-  <script src="draw.js?v=28"></script>
+  <script src="draw.js?v=29"></script>
 </body>
 </html>
