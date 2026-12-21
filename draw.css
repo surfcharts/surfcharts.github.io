@@ -11,6 +11,9 @@ html, body {
 body { display: flex; flex-direction: column; }
 
 .topbar {
+  /* iOS 26 Safari: an opaque sticky top-edge bar is sampled into the status bar as a solid strip
+     instead of sitting under the translucent glass edge blur. */
+  position: sticky; top: 0; z-index: 30;
   flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
   gap: 8px; padding: 6px 8px; background: var(--bg); border-bottom: 1px solid #1a2029;
 }
@@ -144,4 +147,24 @@ body { display: flex; flex-direction: column; }
   .rail-btn.step-btn { height: 22px; font-size: 12px; }
   .rail-out { height: 18px; font-size: 10px; }
   .card { border-radius: 6px; }
+}
+
+/* Mobile: tool rail becomes a compact bottom bar so the chart card gets the full width. */
+@media (max-width: 720px) {
+  .workspace { flex-direction: column; gap: 4px; padding: 4px 5px calc(5px + env(safe-area-inset-bottom)) 5px; }
+  .stage { order: 1; }
+  .rail {
+    order: 2; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: center;
+    align-items: center; gap: 5px; overflow: visible;
+  }
+  .rail-sec { flex-direction: row; padding: 2px; gap: 2px; }
+  .rail-group { flex-direction: row; width: auto; gap: 2px; }
+  .stepper { flex-direction: row-reverse; }
+  .rail-subsep { width: 1px; height: 20px; margin: 0 3px; }
+  .rail-btn { width: 30px; height: 30px; }
+  .rail-btn.sma-btn { width: 44px; }
+  .rail-btn.sq-rail { width: 38px; }
+  .rail-btn.step-btn { width: 26px; height: 30px; }
+  .rail-out { width: 24px; height: 30px; }
+  .rail-btn.del { margin: 0 0 0 2px; padding: 0; border-top: 0; border-left: 1px solid #232a34; border-radius: 0 5px 5px 0; }
 }

@@ -461,7 +461,9 @@
     var rowH = G.mvy + (mob ? 9 : 14);
     var metricsH = (mob ? 43 : 56) + (fourMob ? rowH : 0);
     var yrToLeg = mob ? 24 : 34, legToNy = mob ? 12 : 18;
-    var bbToNy = G.naked ? G.yr + (mob ? 15 : 22) : G.yr + yrToLeg + legToNy;
+    // Mobile with a multiple (>= 2x) in Regular mode: legend wraps into 2 centred rows.
+    G.legRow = (mob && !G.naked && S.mult > 1 && S.mode !== "relative") ? 16 : 0;
+    var bbToNy = G.naked ? G.yr + (mob ? 15 : 22) : G.yr + yrToLeg + legToNy + G.legRow;
     var targetH = h && h > 100 ? h : (mob ? 520 : 680);
     var avail = Math.max(mob ? 140 : 200, targetH - G.T - bbToNy - metricsH);
     if (G.rsi) {
@@ -905,16 +907,19 @@
       zx = (G.L + G.R) / 2 - zw / 2; // zone group centred on the plot
       zx = Math.min(zx, hi); zx = Math.max(zx, lo);
     }
+    var twoRow = !!G.legRow && !one && !isRel;
     measure();
-    while ((gap > 8 || ls > 8) && (zx + zw > G.W - G.Pd + 0.5 || (G.L + smaW + minGap > zx))) {
+    if (twoRow) zx = (G.W - zw) / 2;
+    else while ((gap > 8 || ls > 8) && (zx + zw > G.W - G.Pd + 0.5 || (G.L + smaW + minGap > zx))) {
       if (gap > 8) gap -= 1; else { zs -= 0.5; ls -= 0.5; }
       measure();
     }
     F(700, zs);
     var zz = zx;
-    zItems.forEach(function (it) { Tx(it.s, zz, G.zly, it.c); var w = x.measureText(it.s).width; legend.push({ s: it.s, x: zz, y: G.zly, w: w }); zz += w + gap; });
+    var zy = twoRow ? G.zly + G.legRow : G.zly;
+    zItems.forEach(function (it) { Tx(it.s, zz, zy, it.c); var w = x.measureText(it.s).width; legend.push({ s: it.s, x: zz, y: zy, w: w }); zz += w + gap; });
     F(500, ls);
-    var midY = G.zly - ls * 0.33, lx = G.L;
+    var midY = G.zly - ls * 0.33, lx = twoRow ? (G.W - smaW) / 2 : G.L;
     if (!isRel) {
       x.save(); x.strokeStyle = LEG_C; x.lineWidth = G.smaw; x.lineCap = "round";
       x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
@@ -1453,8 +1458,15 @@
     smaPop.hidden = false;
     smaBtnEl.setAttribute("aria-expanded", "true");
     var r = smaBtnEl.getBoundingClientRect(), ph = smaPop.offsetHeight || 190;
-    smaPop.style.left = Math.round(r.right + 6) + "px";
-    smaPop.style.top = Math.max(8, Math.min(Math.round(r.top), window.innerHeight - ph - 8)) + "px";
+    if (window.innerWidth <= 720) {
+      // Mobile bottom bar: open upward, above the SMA button.
+      var pw = smaPop.offsetWidth || 90;
+      smaPop.style.left = Math.max(6, Math.min(Math.round(r.left), window.innerWidth - pw - 6)) + "px";
+      smaPop.style.top = Math.max(8, Math.round(r.top - ph - 6)) + "px";
+    } else {
+      smaPop.style.left = Math.round(r.right + 6) + "px";
+      smaPop.style.top = Math.max(8, Math.min(Math.round(r.top), window.innerHeight - ph - 8)) + "px";
+    }
   }
   document.addEventListener("pointerdown", function (e) {
     if (smaPop && !smaPop.hidden && !smaPop.contains(e.target) && e.target !== smaBtnEl && !smaBtnEl.contains(e.target)) closeSmaPop();
