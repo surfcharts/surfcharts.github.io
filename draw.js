@@ -1134,7 +1134,7 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
     var hovCur = HOV_K === "p1" || HOV_K === "p2" ? "ns-resize" : "pointer";
-    cv.style.cursor = drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV && !S.tool ? hovCur : (S.tool ? "crosshair" : "default"));
+    cv.style.cursor = yscale ? "ns-resize" : (drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV_AXIS && !S.tool ? "ns-resize" : (HOV && !S.tool ? hovCur : (S.tool ? "crosshair" : "default"))));
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
@@ -1228,6 +1228,7 @@
 
   // Pointer handling: draw, select/move, pan, pinch-zoom, double-tap reset.
   var HOV = null; // id of the drawn line under the mouse (hover cue), or null
+  var HOV_AXIS = false; // mouse hovering over the left Y-axis strip
   var PREVIEW = null; // pointer position (CSS px) for the live dashed drawing preview, or null
   var ptrs = {}, drag = null, pan = null, pinch = null, yscale = null, down = null, lastTap = null, lpTimer = 0, touchHover = false;
   function cancelLp() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } }
@@ -1239,17 +1240,26 @@
     var p = pos(e);
     ptrs[e.pointerId] = p;
     if (nPtrs() === 2) {
-      // Second finger: pinch zoom around the midpoint (cancels a pan or a pending tap).
+      // Second finger: 2D pinch zoom (horizontal=X, vertical=Y, diagonal=both) around midpoint.
       var k = Object.keys(ptrs), a = ptrs[k[0]], b = ptrs[k[1]];
-      pinch = { d: Math.max(20, Math.abs(a.x - b.x)), mt: GEO.iX((a.x + b.x) / 2), v: curView(), frac: ((a.x + b.x) / 2 - GEO.L) / (GEO.R - GEO.L) };
-      pan = null; drag = null; down = null; cancelLp(); touchHover = false; setHover(null);
+      var mx0 = (a.x + b.x) / 2, my0 = (a.y + b.y) / 2, yr0 = curY();
+      var fracY0 = (my0 - GEO.T) / (GEO.B - GEO.T);
+      pinch = {
+        dx0: Math.abs(a.x - b.x), dy0: Math.abs(a.y - b.y),
+        mx0: mx0, my0: my0,
+        mt: GEO.iX(mx0), ml: yr0[1] - fracY0 * (yr0[1] - yr0[0]),
+        v: curView(), yr: yr0,
+        rsi: paneNear(my0) === "rsi",
+        axis: null
+      };
+      pan = null; drag = null; yscale = null; down = null; cancelLp(); touchHover = false; setHover(null);
       return;
     }
     if (nPtrs() > 2) return;
     yscale = null;
     down = { x: p.x, y: p.y, id: e.pointerId };
     if (e.pointerType !== "mouse" && S.tool && inPlot(p)) setHover(p.x, p.y);
-    if (onAxis(p)) { yscale = { y0: p.y, r: curY() }; return; }
+    if (onAxis(p)) { yscale = { y0: p.y, r: curY(), moved: false }; syncUi(); return; }
     if (S.tool) return;
     var h = hitTest(p.x, p.y);
     if (h) {
@@ -1275,6 +1285,8 @@
       // Mouse hover (no button down): crosshair over the plot while idle.
       if (e.pointerType === "mouse" && GEO) {
         var hp = pos(e); setHover(inPlot(hp) ? hp.x : null, hp.y);
+        var ax = onAxis(hp);
+        if (ax !== HOV_AXIS) { HOV_AXIS = ax; syncUi(); }
         if (S.tool) setPreview(hp);
         setHov(hp, true);
       }
@@ -1286,7 +1298,9 @@
     if (touchHover && e.pointerId === (down && down.id)) { setHover(p.x, p.y); return; }
     if (S.tool && e.pointerId === (down && down.id)) { setPreview(p); setHover(inPlot(p) ? p.x : null, p.y); }
     if (yscale && e.pointerId === (down && down.id)) {
-      // Drag on the price axis: vertical zoom around the plot centre (down = zoom out).
+      // Drag on the price axis: vertical zoom around the plot centre (down = compress / widen range).
+      if (!yscale.moved && Math.abs(p.y - yscale.y0) >= 3) yscale.moved = true;
+      if (!yscale.moved) return;
       scaleY(yscale.r, Math.exp(-(p.y - yscale.y0) * 0.006));
       if (HOVER != null) setHover(null);
       render();
@@ -1294,10 +1308,32 @@
     }
     if (pinch && nPtrs() >= 2) {
       var k = Object.keys(ptrs), a = ptrs[k[0]], b = ptrs[k[1]];
-      var d = Math.max(20, Math.abs(a.x - b.x)), span = (pinch.v.t1 - pinch.v.t0) * pinch.d / d, PD = data();
-      if (PD) span = Math.min(span, maxSpan(PD));
-      var frac = ((a.x + b.x) / 2 - GEO.L) / (GEO.R - GEO.L);
-      setView({ t0: pinch.mt - frac * span, t1: pinch.mt - frac * span + span });
+      var dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+      var adx = Math.abs(dx - pinch.dx0), ady = Math.abs(dy - pinch.dy0);
+      if (!pinch.axis && Math.hypot(adx, ady) >= 8) {
+        if (pinch.rsi) pinch.axis = "x";
+        else if (adx >= ady * 2.2) pinch.axis = "x";
+        else if (ady >= adx * 2.2) pinch.axis = "y";
+        else pinch.axis = "xy";
+      }
+      var ax = pinch.axis;
+      if (!ax) return;
+      if (ax === "y" || ax === "xy") {
+        var fy = Math.max(20, dy) / Math.max(20, pinch.dy0);
+        var spanY = (pinch.yr[1] - pinch.yr[0]) / fy;
+        var fracY = ((a.y + b.y) / 2 - GEO.T) / (GEO.B - GEO.T);
+        var newTop = pinch.ml + fracY * spanY;
+        S.yv = clampYV([newTop - spanY, newTop]); S.yOff = 0;
+      }
+      if (ax === "x" || ax === "xy") {
+        var fx = Math.max(20, dx) / Math.max(20, pinch.dx0);
+        var span = (pinch.v.t1 - pinch.v.t0) / fx, PD = data();
+        if (PD) span = Math.min(span, maxSpan(PD));
+        var frac = ((a.x + b.x) / 2 - GEO.L) / (GEO.R - GEO.L);
+        setView({ t0: pinch.mt - frac * span, t1: pinch.mt - frac * span + span });
+      } else {
+        render();
+      }
       return;
     }
     if (!down || e.pointerId !== down.id) return;
@@ -1375,7 +1411,18 @@
     var touchLike = e.pointerType !== "mouse";
     var p = pos(e), tap = Math.hypot(p.x - down.x, p.y - down.y) < 10 && e.type !== "pointercancel";
     down = null;
-    if (yscale) { yscale = null; down = null; return; }
+    if (yscale) {
+      var ymv = yscale.moved; yscale = null;
+      if (!ymv && tap) {
+        var nowA = Date.now();
+        if (lastTap && nowA - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
+          lastTap = null; S.yv = null; S.yOff = 0; render(); return;
+        }
+        lastTap = { t: nowA, x: p.x, y: p.y };
+      }
+      syncUi();
+      return;
+    }
     if (drag) {
       var mv = drag.moved; drag = null;
       if (mv) { save(); render(); return; }
@@ -1431,16 +1478,50 @@
     render();
   }
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) { setHover(null); setPreview(null); setHov(null); } });
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !(e.pointerId in ptrs)) { HOV_AXIS = false; setHover(null); setPreview(null); setHov(null); syncUi(); } });
   cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", function (e) {
     if (!GEO) return;
     e.preventDefault();
-    var p = pos(e), v = curView(), tm = GEO.iX(clampX(p.x)), z = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.0015)));
+    var p = pos(e), mult = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 400 : 1);
+    var dx = e.deltaX * mult, dy = e.deltaY * mult;
+    if (onAxis(p)) {
+      var anchor = Math.max(0, Math.min(1, 1 - (p.y - GEO.T) / (GEO.B - GEO.T)));
+      var fy = Math.exp(-Math.max(-0.5, Math.min(0.5, dy * (e.ctrlKey ? 0.008 : 0.002))));
+      scaleY(curY(), fy, anchor);
+      render();
+      return;
+    }
+    if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 0) {
+      var vp = curView(), sh = dx / (GEO.R - GEO.L) * (vp.t1 - vp.t0);
+      setView({ t0: vp.t0 + sh, t1: vp.t1 + sh });
+      return;
+    }
+    var v = curView(), tm = GEO.iX(clampX(p.x)), sens = e.ctrlKey ? 0.008 : 0.0015;
+    var z = Math.exp(Math.max(-0.5, Math.min(0.5, dy * sens)));
     var D = data(), mx = D ? maxSpan(D) : Infinity;
     if ((v.t1 - v.t0) * z > mx) z = mx / (v.t1 - v.t0); // at full zoom-out: stay put under the cursor
     setView({ t0: tm - (tm - v.t0) * z, t1: tm + (v.t1 - tm) * z });
   }, { passive: false });
+  // Safari trackpad / iOS gesture events: prevent browser page zoom; zoom desktop trackpad cleanly.
+  var gest = null;
+  cv.addEventListener("gesturestart", function (e) {
+    if (!GEO) return;
+    e.preventDefault();
+    if (nPtrs() >= 2) { gest = null; return; }
+    var p = pos(e);
+    gest = { p: p, axis: onAxis(p), v: curView(), yr: curY(), tm: GEO.iX(clampX(p.x)), anchor: Math.max(0, Math.min(1, 1 - (p.y - GEO.T) / (GEO.B - GEO.T))) };
+  }, { passive: false });
+  cv.addEventListener("gesturechange", function (e) {
+    if (!GEO) return;
+    e.preventDefault();
+    if (!gest || nPtrs() >= 2 || !(e.scale > 0)) return;
+    if (gest.axis) { scaleY(gest.yr, e.scale, gest.anchor); render(); return; }
+    var D = data(), mx = D ? maxSpan(D) : Infinity, z = 1 / e.scale;
+    if ((gest.v.t1 - gest.v.t0) * z > mx) z = mx / (gest.v.t1 - gest.v.t0);
+    setView({ t0: gest.tm - (gest.tm - gest.v.t0) * z, t1: gest.tm + (gest.v.t1 - gest.tm) * z });
+  }, { passive: false });
+  cv.addEventListener("gestureend", function (e) { e.preventDefault(); gest = null; }, { passive: false });
 
   function deleteSelected() {
     if (!S.sel) return;
