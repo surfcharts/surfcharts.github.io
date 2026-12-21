@@ -221,7 +221,7 @@ body {
 }
 
 .wl-pct {
-  min-width: 54px;
+  min-width: 70px;
   padding: 3px 7px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -234,10 +234,16 @@ body {
   white-space: nowrap;
 }
 
-.wl-pct.below {
-  color: var(--blue);
-  background: rgba(12, 215, 241, 0.10);
-  border-color: rgba(12, 215, 241, 0.28);
+.wl-pct.up {
+  color: #26a69a;
+  background: rgba(38, 166, 154, 0.12);
+  border-color: rgba(38, 166, 154, 0.30);
+}
+
+.wl-pct.down {
+  color: #ef5350;
+  background: rgba(239, 83, 80, 0.12);
+  border-color: rgba(239, 83, 80, 0.30);
 }
 
 .wl-pct.empty {
