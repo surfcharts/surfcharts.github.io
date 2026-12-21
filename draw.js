@@ -183,12 +183,16 @@
   }
   // Unit-aware value + axis formats for the selected symbol.
   function curFmt() { var c = coinDef(S.coin); return (c && c.fmt) || "usd"; }
+  // BTC ratios in TradingView-style BTC decimals (no sats, no $).
   function satsVal(v) {
-    var s = v * 1e8, a = Math.abs(s);
-    if (a >= 1e6) return dec(s / 1e6, 2) + "M sats";
-    if (a >= 1000) return Math.round(s).toLocaleString("en-US") + " sats";
-    if (a >= 10) return dec(s, 1) + " sats";
-    return dec(s, 2) + " sats";
+    var a = Math.abs(v);
+    return v.toFixed(a >= 0.01 ? 5 : a >= 0.0001 ? 6 : 8);
+  }
+  function btcTick(v) {
+    var a = Math.abs(v);
+    if (a === 0) return "0";
+    var d = Math.min(10, Math.max(0, 2 - Math.floor(Math.log10(a))));
+    return v.toFixed(d).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
   }
   function pctVal(v) {
     var a = Math.abs(v);
@@ -202,12 +206,7 @@
   function tickV(v) {
     var f = curFmt();
     if (f === "pct") return String(+v.toPrecision(3)) + "%";
-    if (f === "sats") {
-      var s = v * 1e8, a = Math.abs(s);
-      if (a >= 1e6) return String(+(s / 1e6).toPrecision(3)) + "M";
-      if (a >= 1000) return String(+(s / 1000).toPrecision(3)) + "k";
-      return String(+s.toPrecision(3));
-    }
+    if (f === "sats") return btcTick(v);
     return usdTick(v);
   }
   // Zone colour for the chosen SMA and multiple (chart.js zoneOfR with 2 -> N).
@@ -432,7 +431,7 @@
     var mob = !share && w < 640;
     var G = { W: w, share: share, mob: mob, rsi: !!S.rsi, naked: !S.n };
     if (share) {
-      G.Pd = 56; G.L = 104; G.R = w - 52; G.T = 132;
+      G.Pd = 56; G.L = (S.mode !== "relative" && curFmt() === "sats") ? 124 : 104; G.R = w - 52; G.T = 132;
       var sPlotH = 520;
       G.B = G.T + sPlotH;
       var sRGap = 16, sRH = 220;
@@ -451,6 +450,7 @@
     // Toggling RSI splits the available plot height (~69% price / ~31% RSI), pushing price up.
     G.Pd = mob ? 10 : 24;
     G.L = mob ? 46 : 78;
+    if (S.mode !== "relative" && curFmt() === "sats") G.L = mob ? 62 : 92; // long BTC-decimal ticks (0.0000005)
     G.R = w - (mob ? 8 : 20);
     G.T = mob ? 40 : 60;
     G.fs = mob ? 10.5 : 13.5;

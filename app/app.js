@@ -75,11 +75,8 @@
     return "$" + v.toFixed(8);
   }
   function satsVal(v) {
-    var s = v * 1e8, a = Math.abs(s);
-    if (a >= 1e6) return dec(s / 1e6, 2) + "M sats";
-    if (a >= 1000) return Math.round(s).toLocaleString("en-US") + " sats";
-    if (a >= 10) return dec(s, 1) + " sats";
-    return dec(s, 2) + " sats";
+    var a = Math.abs(v);
+    return v.toFixed(a >= 0.01 ? 5 : a >= 0.0001 ? 6 : 8);
   }
   function pctVal(v) {
     var a = Math.abs(v);
