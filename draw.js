@@ -35,8 +35,8 @@
     { id: "doged",    name: "DOGE.D",   group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:DOGE.D" },
     { id: "othersd",  name: "OTHERS.D", group: "Dominance", fmt: "pct",  unit: "Dominance", tv: "CRYPTOCAP:OTHERS.D" },
   ];
-  var SMAS = { 200: "200W", 52: "1Y", 104: "2Y", 156: "3Y", 260: "5Y" };
-  var MULT_MIN = 1, MULT_MAX = 5;
+  var SMAS = { 52: "1Y", 104: "2Y", 156: "3Y", 200: "200W" };
+  var MULT_MIN = 1, MULT_MAX = 4;
 
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif';
   var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6", GREY = "#c9ced6", LINE = "#6b7583";
