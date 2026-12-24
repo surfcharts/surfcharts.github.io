@@ -43,6 +43,12 @@
   var SMA_C = "#8a919c", LEG_C = MLC, // = #a7adb6; legend text/samples slightly lighter so they read like the SMA lines
     CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
+  var DCOLS = { white: "#C3CAD3", cyan: "#0CD7F1", orange: "#FF9800" };
+  var DCOL_ARROW = "#C3CAD3";
+  function colKey(d) { return d && DCOLS[d.color] ? d.color : "white"; }
+  function dCol(d) { return DCOLS[colKey(d)]; }
+  function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+  function activeColKey() { var sd = S.sel ? selected() : null; return sd ? colKey(sd) : (S.dcol || "white"); } // light grey, drawn heavier than the SMA line
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
   var SHARE_W = 1200, SHARE_H = 900, SHARE_D = 2;
   var PFP = new Image();
@@ -680,7 +686,7 @@
     var ang = Math.atan2(y2 - y1, x2 - x1);
     if (!isFinite(ang)) return;
     x.save();
-    x.fillStyle = DRAW_C;
+    x.fillStyle = DCOL_ARROW;
     x.beginPath();
     x.moveTo(x2, y2);
     x.lineTo(x2 - len * Math.cos(ang) + hw * Math.sin(ang), y2 - len * Math.sin(ang) - hw * Math.cos(ang));
@@ -702,12 +708,13 @@
       if (paneOf(d) !== pane || !visDrawing(d)) return;
       var sel = opts.ui && d.id === S.sel;
       var hov = opts.ui && HOV === d.id && !sel && !S.tool;
+      var dc = dCol(d);
       if (d.type === "z") {
         var y1 = yIn(G, pane, d.p1), y2 = yIn(G, pane, d.p2);
         var yTop = Math.min(y1, y2), yBot = Math.max(y1, y2);
-        x.fillStyle = "rgba(195,202,211,0.14)";
+        x.fillStyle = rgba(dc, 0.14);
         x.fillRect(G.L, yTop, G.R - G.L, Math.max(1, yBot - yTop));
-        x.lineWidth = 1.5; x.strokeStyle = sel ? DRAW_C : "rgba(195,202,211,0.65)";
+        x.lineWidth = 1.5; x.strokeStyle = sel ? dc : rgba(dc, 0.65);
         x.beginPath();
         x.moveTo(G.L, yTop); x.lineTo(G.R, yTop);
         x.moveTo(G.L, yBot); x.lineTo(G.R, yBot);
@@ -715,13 +722,13 @@
         if (hov) {
           [{ x: (G.L + G.R) / 2, y: y1 }, { x: (G.L + G.R) / 2, y: y2 }].forEach(function (h) {
             x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
-            x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = DRAW_C; x.stroke();
+            x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
           });
         }
         return;
       }
       // Hovered line keeps its normal stroke (#C3CAD3, normal width); only handles + pointer cursor cue it.
-      x.lineWidth = lw; x.strokeStyle = DRAW_C;
+      x.lineWidth = lw; x.strokeStyle = dc;
       x.beginPath();
       if (d.type === "h") {
         var y = yIn(G, pane, d.p); x.moveTo(G.L, y); x.lineTo(G.R, y); x.stroke();
@@ -729,7 +736,7 @@
         var ap = arrowPts(G, d), trim = aLen * 0.72;
         var sx2 = ap.x2 - Math.cos(ap.ang) * trim, sy2 = ap.y2 - Math.sin(ap.ang) * trim;
         x.moveTo(ap.x1, ap.y1); x.lineTo(sx2, sy2); x.stroke();
-        drawArrowHead(x, ap.x1, ap.y1, ap.x2, ap.y2, aLen, aHw);
+        DCOL_ARROW = dc; drawArrowHead(x, ap.x1, ap.y1, ap.x2, ap.y2, aLen, aHw); DCOL_ARROW = DRAW_C;
       } else {
         x.moveTo(G.X(d.a.t), yIn(G, pane, d.a.p)); x.lineTo(G.X(d.b.t), yIn(G, pane, d.b.p)); x.stroke();
       }
@@ -740,7 +747,7 @@
         else hp = [{ x: G.X(d.a.t), y: yIn(G, pane, d.a.p) }, { x: G.X(d.b.t), y: yIn(G, pane, d.b.p) }];
         hp.forEach(function (h) {
           x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
-          x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = DRAW_C; x.stroke();
+          x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
         });
       }
     });
@@ -965,6 +972,7 @@
     var w = cv.parentNode.clientWidth, h = cv.parentNode.clientHeight, dpr = window.devicePixelRatio || 1;
     if (!(w > 0 && h > 0)) return;
     var G = layout(w, false, h);
+    if (UI_RESTORED) persistState();
     if (!SZ || SZ.w !== w || SZ.h !== G.H || SZ.dpr !== dpr) {
       cv.width = Math.round(w * dpr); cv.height = Math.round(G.H * dpr);
       SZ = { w: w, h: G.H, dpr: dpr };
@@ -988,28 +996,28 @@
   // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
   function drawPreviewIn(x, G, isRel) {
     if (!PREVIEW || !inPlot(PREVIEW)) return;
-    var dash = G.mob ? [3, 3] : [5, 4], lw = G.mob ? 1.75 : 2;
+    var dash = G.mob ? [3, 3] : [5, 4], lw = G.mob ? 1.75 : 2, pc = DCOLS[S.dcol || "white"] || DRAW_C;
     x.save();
     x.lineCap = "round";
-    if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, DRAW_C, lw, dash);
+    if (S.tool === "h") dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, pc, lw, dash);
     else if (S.tool === "a") {
       var al = arrowLen(G), aa = Math.PI / 4, ahl = G.mob ? 9.5 : 11, ahw = G.mob ? 4.2 : 4.8;
       var ax2 = PREVIEW.x, ay2 = PREVIEW.y, ax1 = ax2 - Math.cos(aa) * al, ay1 = ay2 - Math.sin(aa) * al;
       var asx2 = ax2 - Math.cos(aa) * ahl * 0.72, asy2 = ay2 - Math.sin(aa) * ahl * 0.72;
       x.globalAlpha = 0.75;
-      dashed(x, function () { x.moveTo(ax1, ay1); x.lineTo(asx2, asy2); }, DRAW_C, lw, dash);
-      drawArrowHead(x, ax1, ay1, ax2, ay2, ahl, ahw);
+      dashed(x, function () { x.moveTo(ax1, ay1); x.lineTo(asx2, asy2); }, pc, lw, dash);
+      DCOL_ARROW = pc; drawArrowHead(x, ax1, ay1, ax2, ay2, ahl, ahw); DCOL_ARROW = DRAW_C;
     } else if (S.tool === "t" && S.pending) {
       var sx = G.X(S.pending.t), sy = yIn(G, paneOf(S.pending), S.pending.p);
-      dashed(x, function () { x.moveTo(sx, sy); x.lineTo(PREVIEW.x, PREVIEW.y); }, DRAW_C, lw, dash);
+      dashed(x, function () { x.moveTo(sx, sy); x.lineTo(PREVIEW.x, PREVIEW.y); }, pc, lw, dash);
     } else if (S.tool === "z") {
-      if (!S.pending) dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, "rgba(195,202,211,0.7)", 1.5, dash);
+      if (!S.pending) dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, rgba(pc, 0.7), 1.5, dash);
       else {
         var zy1 = yIn(G, paneOf(S.pending), S.pending.p), zy2 = PREVIEW.y;
         var yTop = Math.min(zy1, zy2), yBot = Math.max(zy1, zy2);
-        x.fillStyle = "rgba(195,202,211,0.14)";
+        x.fillStyle = rgba(pc, 0.14);
         x.fillRect(G.L, yTop, G.R - G.L, Math.max(1, yBot - yTop));
-        dashed(x, function () { x.moveTo(G.L, yTop); x.lineTo(G.R, yTop); x.moveTo(G.L, yBot); x.lineTo(G.R, yBot); }, "rgba(195,202,211,0.75)", 1.5, dash);
+        dashed(x, function () { x.moveTo(G.L, yTop); x.lineTo(G.R, yTop); x.moveTo(G.L, yBot); x.lineTo(G.R, yBot); }, rgba(pc, 0.75), 1.5, dash);
       }
     }
     x.restore();
@@ -1113,6 +1121,13 @@
   function syncUi() {
     var rel = S.mode === "relative";
     document.getElementById("b-del").hidden = !S.sel || !visDrawing(selected());
+    var cg = document.getElementById("g-color");
+    if (cg) {
+      var selVis = !!S.sel && visDrawing(selected());
+      cg.hidden = !(S.tool || selVis);
+      var ak = activeColKey();
+      cg.querySelectorAll("[data-color]").forEach(function (b) { b.setAttribute("aria-checked", b.getAttribute("data-color") === ak ? "true" : "false"); });
+    }
     var secTool = document.getElementById("sec-tool"); if (secTool) secTool.hidden = false;
     document.getElementById("mult-val").textContent = S.mult + "x";
     document.getElementById("mult-dn").disabled = !S.n || S.mult <= MULT_MIN;
@@ -1452,15 +1467,15 @@
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
-      if (pn === "price") d.mode = S.mode; S.drawings.push(d); S.sel = d.id; S.tool = null; PREVIEW = null; save();
+      if (pn === "price") d.mode = S.mode; S.drawings.push(d); d.color = S.dcol || "white"; S.sel = d.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "a") {
       var da = { id: uid(), type: "a", t: pt.t, p: pt.p, ang: Math.PI / 4, pane: pn };
-      if (pn === "price") da.mode = S.mode; S.drawings.push(da); S.sel = da.id; S.tool = null; PREVIEW = null; save();
+      if (pn === "price") da.mode = S.mode; S.drawings.push(da); da.color = S.dcol || "white"; S.sel = da.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "t") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
       else {
         var d2 = { id: uid(), type: "t", a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
-        if (pn === "price") d2.mode = S.mode; S.drawings.push(d2); S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
+        if (pn === "price") d2.mode = S.mode; S.drawings.push(d2); d2.color = S.dcol || "white"; S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     } else if (S.tool === "z") {
       if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
@@ -1472,7 +1487,7 @@
           p2 = vIn(GEO, pn, clampY(zy1 + 10, pn));
         }
         var dz = { id: uid(), type: "z", p1: p1, p2: p2, pane: pn };
-        if (pn === "price") dz.mode = S.mode; S.drawings.push(dz); S.sel = dz.id; S.pending = null; S.tool = null; PREVIEW = null; save();
+        if (pn === "price") dz.mode = S.mode; S.drawings.push(dz); dz.color = S.dcol || "white"; S.sel = dz.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     }
     render();
@@ -1618,6 +1633,20 @@
   document.getElementById("mult-dn").addEventListener("click", function () { S.mult = Math.max(MULT_MIN, S.mult - 1); render(); });
   document.getElementById("mult-up").addEventListener("click", function () { S.mult = Math.min(MULT_MAX, S.mult + 1); render(); });
   document.getElementById("b-del").addEventListener("click", deleteSelected);
+  var cgEl = document.getElementById("g-color");
+  if (cgEl) {
+    cgEl.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    cgEl.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-color]");
+      if (!b) return;
+      var c = b.getAttribute("data-color");
+      if (!DCOLS[c]) return;
+      S.dcol = c;
+      var sd = S.sel ? selected() : null;
+      if (sd) { sd.color = c; save(); }
+      render();
+    });
+  }
   document.getElementById("b-share").addEventListener("click", function () { downloadPng(); });
 
   function getJson(url) { return fetch(url, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }); }
@@ -1722,13 +1751,54 @@
     ready: function () { return !!(RAW[S.coin + "-weekly"] && RAW[S.coin + "-monthly"] && GEO); },
   };
 
-  var initCoin = null;
+  // Full chart state persistence (UI settings + per symbol/timeframe/mode viewport).
+  var UI_KEY = "surfcharts.draw.v1.ui", VIEW_PFX = "surfcharts.draw.v1.view.";
+  var UI_RESTORED = false;
+  function viewKey() { return VIEW_PFX + S.coin + "." + S.tf + "." + S.mode; }
+  function persistState() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({ mode: S.mode, tf: S.tf, style: S.style, n: S.n, lastN: S.lastN, mult: S.mult, rsi: !!S.rsi, dcol: S.dcol || "white" }));
+      localStorage.setItem(viewKey(), JSON.stringify({ view: S.view, yv: S.yv, yOff: S.yOff || 0 }));
+    } catch (e) {}
+  }
+  function restoreUi() {
+    var u;
+    try { u = JSON.parse(localStorage.getItem(UI_KEY) || "null"); } catch (e) { u = null; }
+    if (!u || typeof u !== "object") return;
+    if (u.mode === "price" || u.mode === "relative") S.mode = u.mode;
+    if (u.tf === "weekly" || u.tf === "monthly" || u.tf === "3m") S.tf = u.tf;
+    if (u.style === "candle" || u.style === "line") S.style = u.style;
+    if (u.lastN === 52 || u.lastN === 104 || u.lastN === 156 || u.lastN === 200 || u.lastN === 260) S.lastN = u.lastN === 260 ? 200 : u.lastN;
+    if (u.n === null) S.n = null;
+    else if (u.n === 52 || u.n === 104 || u.n === 156 || u.n === 200 || u.n === 260) S.n = u.n === 260 ? 200 : u.n;
+    if (S.mode === "relative" && !S.n) S.n = S.lastN || 200;
+    var m = Math.round(+u.mult); if (isFinite(m)) S.mult = Math.max(1, Math.min(4, m));
+    S.rsi = u.rsi === true;
+    if (u.dcol === "white" || u.dcol === "cyan" || u.dcol === "orange") S.dcol = u.dcol;
+  }
+  function restoreView() {
+    var v;
+    try { v = JSON.parse(localStorage.getItem(viewKey()) || "null"); } catch (e) { v = null; }
+    if (!v || typeof v !== "object") return;
+    var fin = function (x) { return typeof x === "number" && isFinite(x); };
+    S.view = v.view && fin(v.view.t0) && fin(v.view.t1) && v.view.t1 > v.view.t0 ? { t0: v.view.t0, t1: v.view.t1 } : null;
+    S.yv = Array.isArray(v.yv) && fin(v.yv[0]) && fin(v.yv[1]) && v.yv[1] > v.yv[0] ? v.yv : null;
+    S.yOff = fin(v.yOff) ? Math.max(-8, Math.min(8, v.yOff)) : 0;
+  }
+  var initCoin = null, urlCoin = null;
   try {
     var sp = new URLSearchParams(window.location.search);
-    initCoin = resolveSymbol(sp.get("symbol"));
+    urlCoin = resolveSymbol(sp.get("symbol")) || resolveSymbol(sp.get("coin"));
+    initCoin = urlCoin;
   } catch (e) {}
-  if (!initCoin) {
-    try { initCoin = resolveSymbol(localStorage.getItem("surfcharts.draw.v1.lastCoin")); } catch (e) {}
-  }
+  var prevCoin = null;
+  try { prevCoin = resolveSymbol(localStorage.getItem("surfcharts.draw.v1.lastCoin")); } catch (e) {}
+  if (!initCoin) initCoin = prevCoin;
+  restoreUi();
   setCoin(initCoin || "btc");
+  // URL symbol that differs from the last-used one: clean viewport for the new symbol (a plain refresh keeps ?symbol= and restores).
+  if (urlCoin && prevCoin && urlCoin !== prevCoin) { S.view = null; S.yv = null; S.yOff = 0; try { localStorage.removeItem(viewKey()); } catch (e) {} }
+  else restoreView();
+  UI_RESTORED = true;
+  render();
 })();

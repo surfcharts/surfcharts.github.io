@@ -11,7 +11,7 @@
   <meta name="theme-color" content="#0c0f14">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2">
-  <link rel="stylesheet" href="draw.css?v=22">
+  <link rel="stylesheet" href="draw.css?v=23">
   <style>
     body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .top-sym { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -132,6 +132,11 @@
             <path d="M4.5 6h11M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6m-6 0 .7 9.2a1.2 1.2 0 0 0 1.2 1.1h4.2a1.2 1.2 0 0 0 1.2-1.1L14 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
+        <div class="rail-colors" id="g-color" role="radiogroup" aria-label="Drawing color" hidden>
+          <button type="button" class="col-dot" role="radio" aria-checked="true" data-color="white" aria-label="White" title="White"><span style="background:#C3CAD3"></span></button>
+          <button type="button" class="col-dot" role="radio" aria-checked="false" data-color="cyan" aria-label="Cyan" title="Cyan"><span style="background:#0CD7F1"></span></button>
+          <button type="button" class="col-dot" role="radio" aria-checked="false" data-color="orange" aria-label="Orange" title="Orange"><span style="background:#FF9800"></span></button>
+        </div>
       </section>
     </aside>
 
@@ -148,6 +153,6 @@
     <button type="button" role="menuitemradio" aria-checked="false" data-sma="200">200W</button>
   </div>
 
-  <script src="draw.js?v=34"></script>
+  <script src="draw.js?v=35"></script>
 </body>
 </html>
