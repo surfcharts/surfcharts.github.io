@@ -682,13 +682,28 @@
     });
   }
   function linTicks(G) {
-    var minPx = G.mob ? 30 : 36, range = G.top - G.bot, H = G.B - G.T;
+    // Clean linear ticks: aim for a log-like label count (about 6-9), nice 1/2/2.5/5 steps.
+    var range = G.top - G.bot, H = G.B - G.T;
     if (!(range > 0) || !isFinite(range)) return [];
-    var raw = range / Math.max(2, Math.floor(H / minPx)), e = Math.pow(10, Math.floor(Math.log10(raw))), step = e * 10;
+    var want = Math.max(3, Math.min(G.mob ? 7 : 8, Math.floor(H / (G.mob ? 44 : 64))));
+    var raw = range / want, e = Math.pow(10, Math.floor(Math.log10(raw))), step = e * 10;
     [1, 2, 2.5, 5, 10].some(function (m) { if (m * e >= raw) { step = m * e; return true; } return false; });
-    var out = [], k0 = Math.ceil(G.bot / step - 1e-9);
-    for (var k = k0; k * step <= G.top + step * 1e-9 && out.length < 40; k++) out.push(+(k * step).toPrecision(12));
+    var gen = function (st) { var o = [], k0 = Math.ceil(G.bot / st - 1e-9); for (var k = k0; k * st <= G.top + st * 1e-9 && o.length < 40; k++) o.push(+(k * st).toPrecision(12)); return o; };
+    var out = gen(step);
+    // Short plots (small phones, RSI open): if the nice step leaves fewer than 3 labels, use the next finer nice step.
+    if (out.length < 3) {
+      var m = +(step / e).toPrecision(3), finer = m === 10 ? 5 : m === 5 ? 2.5 : m === 2.5 ? 2 : m === 2 ? 1 : 0.5;
+      var alt = gen(+(finer * e).toPrecision(12));
+      if (alt.length > out.length && (alt.length < 2 || Math.abs(G.Y(alt[1]) - G.Y(alt[0])) >= (G.mob ? 26 : 32))) out = alt;
+    }
     return out;
+  }
+  // Linear labels: skip any whose text would be clipped by the plot top/bottom or run into the year row.
+  function linLabelFits(G, y) {
+    var half = G.fs * 0.55, top = y - half, bot = y + half;
+    if (top < G.T - 2) return false;
+    var limit = G.rsi ? G.B + 2 : Math.min(G.B + 2, G.BB + G.yr - G.fs - 3);
+    return bot <= limit;
   }
   function priceTicks(G) {
     if (G.lin) return linTicks(G);
@@ -880,6 +895,7 @@
       G.tickLabels = [];
       priceTicks(G).forEach(function (v) {
         var y = Math.round(G.Y(v));
+        if (G.lin && !linLabelFits(G, y)) return;
         G.tickLabels.push(tickV(v));
         x.fillStyle = GRID; x.fillRect(G.L, y, G.R - G.L, 1);
         Tx(tickV(v), G.L - 6, y + G.fs * 0.35, AX, "right");
