@@ -11,7 +11,7 @@
   <meta name="theme-color" content="#0c0f14">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2">
-  <link rel="stylesheet" href="draw.css?v=24">
+  <link rel="stylesheet" href="draw.css?v=25">
   <style>
     body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .top-sym { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -62,6 +62,7 @@
           </svg>
         </button>
       </div>
+      <button type="button" class="scale-btn" id="b-scale" title="Switch price scale" aria-label="Price scale: Log">Log</button>
     </div>
     <div class="top-right">
       <div class="top-sym">
@@ -152,10 +153,6 @@
     <button type="button" role="menuitemradio" aria-checked="false" data-sma="156">3Y</button>
     <button type="button" role="menuitemradio" aria-checked="false" data-sma="200">200W</button>
     <div class="sma-sep"></div>
-    <div class="sma-row" role="radiogroup" aria-label="Price scale">
-      <button type="button" role="menuitemradio" aria-checked="true" data-scale="log">Log</button>
-      <button type="button" role="menuitemradio" aria-checked="false" data-scale="lin">Linear</button>
-    </div>
     <button type="button" role="menuitemcheckbox" aria-checked="true" data-zones>Zones</button>
     <div class="sma-row sma-macols" role="radiogroup" aria-label="SMA color">
       <button type="button" role="menuitemradio" aria-checked="true" data-macol="grey" aria-label="Grey" title="Grey"><i style="background:#8a919c"></i></button>
@@ -165,6 +162,6 @@
     </div>
   </div>
 
-  <script src="draw.js?v=37"></script>
+  <script src="draw.js?v=38"></script>
 </body>
 </html>

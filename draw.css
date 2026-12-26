@@ -197,3 +197,19 @@ body { display: flex; flex-direction: column; }
 .sma-macols button { display: flex; align-items: center; justify-content: center; padding: 7px 5px; }
 .sma-macols i { display: block; width: 12px; height: 12px; border-radius: 50%; }
 .sma-macols button[aria-checked="true"] i { box-shadow: 0 0 0 2px #151a22, 0 0 0 3.5px var(--blue); }
+
+/* Compact Log/Linear toggle: next to the chart-style controls on desktop, in the free space of the
+   second top row (between the symbol and Share PNG) on mobile. Fixed width so "Log"/"Linear" never shift the layout. */
+.scale-btn {
+  appearance: none; margin: 0; flex-shrink: 0; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ax);
+  font: 600 12px/1 var(--font); height: 34px; width: 54px; padding: 0;
+}
+.scale-btn:hover { background: #1a2028; color: var(--ink); }
+.scale-btn[data-lin="1"] { color: var(--ink); }
+.scale-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+@media (max-width: 720px) {
+  .scale-btn { height: 28px; width: 52px; font-size: 11.5px; }
+}
+/* Magnifier overlay: lets the lens rise above the chart canvas (over the top bar) so it stays above the finger. */
+#mag-ov { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 40; display: none; }

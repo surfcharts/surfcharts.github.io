@@ -746,6 +746,8 @@
     var pn = paneOf(d), x2 = G.X(d.t), y2 = yIn(G, pn, d.p), len = arrowLen(G), ang = isFinite(d.ang) ? d.ang : Math.PI / 4;
     return { x1: x2 - Math.cos(ang) * len, y1: y2 - Math.sin(ang) * len, x2: x2, y2: y2, len: len, ang: ang };
   }
+  // Selection dots: very faint fill (~12%) so the candle/wick underneath stays visible, with the usual outline.
+  function dotFill(x, col) { x.fillStyle = rgba(col, 0.12); }
   function drawDrawings(x, G, pane, opts, isRel) {
     var lw = G.mob ? 1.75 : 2;
     var aLen = G.share ? 14 : (G.mob ? 9.5 : 11), aHw = G.share ? 6 : (G.mob ? 4.2 : 4.8);
@@ -768,7 +770,7 @@
         if (hov) {
           [{ x: (G.L + G.R) / 2, y: y1 }, { x: (G.L + G.R) / 2, y: y2 }].forEach(function (h) {
             x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
-            x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
+            dotFill(x, dc); x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
           });
         }
         return;
@@ -793,7 +795,7 @@
         else hp = [{ x: G.X(d.a.t), y: yIn(G, pane, d.a.p) }, { x: G.X(d.b.t), y: yIn(G, pane, d.b.p) }];
         hp.forEach(function (h) {
           x.beginPath(); x.arc(h.x, h.y, 4, 0, Math.PI * 2);
-          x.fillStyle = BG; x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
+          dotFill(x, dc); x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
         });
       }
     });
@@ -802,11 +804,11 @@
       handles(G).forEach(function (h) {
         if (h.pane !== pane) return;
         x.beginPath(); x.arc(h.x, h.y, G.mob ? 7 : 6, 0, Math.PI * 2);
-        x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = INK; x.stroke();
+        dotFill(x, INK); x.fill(); x.lineWidth = 2; x.strokeStyle = INK; x.stroke();
       });
       if (S.pending && paneOf(S.pending) === pane) {
         var px0 = S.tool === "z" ? (G.L + G.R) / 2 : G.X(S.pending.t);
-        x.beginPath(); x.arc(px0, yIn(G, pane, S.pending.p), G.mob ? 7 : 6, 0, Math.PI * 2); x.fillStyle = INK; x.fill();
+        x.beginPath(); x.arc(px0, yIn(G, pane, S.pending.p), G.mob ? 7 : 6, 0, Math.PI * 2); dotFill(x, INK); x.fill(); x.lineWidth = 2; x.strokeStyle = INK; x.stroke();
       }
     }
   }
@@ -1038,28 +1040,66 @@
     LAST.hover = drawHover(ctx, GEO, D);
     drawCrossH(ctx, GEO);
     drawPreview(ctx, GEO); // drawing preview sits on top of the crosshair
-    if (MAG) drawMagnifier(ctx, GEO, dpr);
+    if (MAG) drawMagnifier(ctx, GEO, dpr); else hideMagOverlay();
     syncUi();
   }
-  // Mobile trend-line magnifier: a small lens above the finger (below near the top edge) showing the
-  // area around the point, zoomed, with a crosshair on the exact point. Screen only, never in Share PNG.
-  var MAG = null;
-  function drawMagnifier(x, G, dpr) {
-    var R = 46, zoom = 2, gap = 64, cx = MAG.x, cy = MAG.y - gap - R;
-    if (cy - R < G.T + 2) cy = MAG.y + gap + R;
-    cx = Math.max(G.L + R + 2, Math.min(G.R - R - 2, cx));
-    var src = cv;
+  // Mobile trend-line magnifier: a small lens above the finger showing the area around the point, zoomed,
+  // with a crosshair on the exact point. Always above the finger: near the top it rises into the chart header
+  // and, if needed, above the canvas onto an overlay (over the top bar), with a smaller gap so it stays fully
+  // on screen. Screen only, never in Share PNG.
+  var MAG = null, MAGOV = null;
+  function magOverlay() {
+    if (MAGOV) return MAGOV;
+    MAGOV = document.createElement("canvas"); MAGOV.id = "mag-ov"; MAGOV.setAttribute("aria-hidden", "true");
+    document.body.appendChild(MAGOV);
+    return MAGOV;
+  }
+  function hideMagOverlay() { if (MAGOV) MAGOV.style.display = "none"; }
+  function magPos(G) {
+    var R = 46, gap = 64, minGap = 12;
+    var cr = cv.getBoundingClientRect();
+    var fy = cr.top + MAG.y; // finger, viewport px
+    var cx = Math.max(G.L + R + 2, Math.min(G.R - R - 2, MAG.x));
+    var cy = MAG.y - gap - R;
+    var topV = cr.top + cy - R;
+    if (topV < 2) {
+      // Not enough room above at the normal gap: shrink the gap (never below minGap) so the lens stays on screen.
+      var lift = Math.min(gap - minGap, 2 - topV);
+      cy += lift;
+    }
+    return { R: R, cx: cx, cy: cy, cr: cr };
+  }
+  function paintLens(x, cx, cy, R, sx, sy, zoom, dpr) {
     x.save();
     x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.clip();
     x.fillStyle = BG; x.fillRect(cx - R, cy - R, 2 * R, 2 * R);
     var sw = 2 * R / zoom;
     x.imageSmoothingEnabled = true;
-    try { x.drawImage(src, (MAG.x - sw / 2) * dpr, (MAG.y - sw / 2) * dpr, sw * dpr, sw * dpr, cx - R, cy - R, 2 * R, 2 * R); } catch (e) {}
+    try { x.drawImage(cv, (sx - sw / 2) * dpr, (sy - sw / 2) * dpr, sw * dpr, sw * dpr, cx - R, cy - R, 2 * R, 2 * R); } catch (e) {}
     x.strokeStyle = "rgba(230,232,235,0.85)"; x.lineWidth = 1;
     x.beginPath(); x.moveTo(cx - 9, cy); x.lineTo(cx - 3, cy); x.moveTo(cx + 3, cy); x.lineTo(cx + 9, cy);
     x.moveTo(cx, cy - 9); x.lineTo(cx, cy - 3); x.moveTo(cx, cy + 3); x.lineTo(cx, cy + 9); x.stroke();
     x.restore();
     x.save(); x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.strokeStyle = "#8a919c"; x.lineWidth = 1.5; x.stroke(); x.restore();
+  }
+  function drawMagnifier(x, G, dpr) {
+    var zoom = 2, m = magPos(G), R = m.R;
+    if (m.cy - R >= 0) {
+      hideMagOverlay();
+      paintLens(x, m.cx, m.cy, R, MAG.x, MAG.y, zoom, dpr);
+      return;
+    }
+    // Lens crosses the top edge of the canvas: draw it on a fixed overlay that can extend above the canvas.
+    var ov = magOverlay(), pad = 3, size = 2 * R + 2 * pad;
+    if (ov.width !== Math.round(size * dpr) || ov.height !== Math.round(size * dpr)) { ov.width = Math.round(size * dpr); ov.height = Math.round(size * dpr); }
+    ov.style.width = size + "px"; ov.style.height = size + "px";
+    ov.style.left = (m.cr.left + m.cx - R - pad) + "px";
+    ov.style.top = (m.cr.top + m.cy - R - pad) + "px";
+    ov.style.display = "block";
+    var ox = ov.getContext("2d");
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ox.clearRect(0, 0, size, size);
+    paintLens(ox, R + pad, R + pad, R, MAG.x, MAG.y, zoom, dpr);
   }
   // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
   function drawPreviewIn(x, G, isRel) {
@@ -1207,7 +1247,8 @@
     if (smaBtn) smaBtn.classList.toggle("active", !!S.n);
     var offBtn = document.querySelector('#sma-pop [data-sma=""]');
     if (offBtn) offBtn.disabled = rel;
-    document.querySelectorAll("#sma-pop [data-scale]").forEach(function (b) { b.setAttribute("aria-checked", String((b.getAttribute("data-scale") === "lin") === isLin())); });
+    var scb = document.getElementById("b-scale");
+    if (scb) { var sl = isLin() ? "Linear" : "Log"; if (scb.textContent !== sl) scb.textContent = sl; scb.setAttribute("data-lin", isLin() ? "1" : "0"); scb.setAttribute("aria-label", "Price scale: " + sl); }
     var zb = document.querySelector("#sma-pop [data-zones]"); if (zb) zb.setAttribute("aria-checked", String(S.zones !== false));
     document.querySelectorAll("#sma-pop [data-macol]").forEach(function (b) { b.setAttribute("aria-checked", String(b.getAttribute("data-macol") === (S.macol || "grey"))); });
     [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["sma-pop", "sma", S.n ? String(S.n) : ""]].forEach(function (g) {
@@ -1344,7 +1385,7 @@
         axis: null
       };
       pan = null; drag = null; yscale = null; down = null; cancelLp(); touchHover = false; setHover(null);
-      if (MAG) { MAG = null; render(); }
+      if (MAG) { MAG = null; hideMagOverlay(); render(); }
       return;
     }
     if (nPtrs() > 2) return;
@@ -1499,7 +1540,7 @@
     if (!(e.pointerId in ptrs)) return;
     delete ptrs[e.pointerId];
     if (nPtrs() < 2) pinch = null;
-    if (MAG) { MAG = null; setTimeout(render, 0); }
+    if (MAG) { MAG = null; hideMagOverlay(); setTimeout(render, 0); }
     if (!down || e.pointerId !== down.id) return;
     cancelLp();
     if (touchHover) { touchHover = false; down = null; pan = null; setHover(null); return; }
@@ -1697,12 +1738,9 @@
     if (smaPop.hidden) openSmaPop(); else closeSmaPop();
   });
   if (smaPop) smaPop.addEventListener("click", function (e) {
-    var ob = e.target.closest("[data-scale],[data-zones],[data-macol]");
+    var ob = e.target.closest("[data-zones],[data-macol]");
     if (ob) {
-      if (ob.hasAttribute("data-scale")) {
-        var ns = ob.getAttribute("data-scale") === "lin" ? "lin" : "log";
-        if (ns !== S.scale) { S.scale = ns; S.yv = null; S.yOff = 0; }
-      } else if (ob.hasAttribute("data-zones")) S.zones = !S.zones;
+      if (ob.hasAttribute("data-zones")) S.zones = !S.zones;
       else { var mc = ob.getAttribute("data-macol"); if (MACOLS[mc]) S.macol = mc; }
       render();
       return;
@@ -1801,6 +1839,24 @@
   }
 
   var rt = null;
+  // Log/Linear toggle: one click/tap switches the scale. Desktop: next to the chart-style controls.
+  // Mobile (<=720px): moved into the second top row, between the symbol and Share PNG.
+  (function () {
+    var btn = document.getElementById("b-scale");
+    if (!btn) return;
+    var home = btn.parentNode, next = btn.nextSibling, share = document.getElementById("b-share");
+    var mq = window.matchMedia("(max-width: 720px)");
+    function place() {
+      if (mq.matches) { if (btn.parentNode !== share.parentNode) share.parentNode.insertBefore(btn, share); }
+      else if (btn.parentNode !== home) home.insertBefore(btn, next);
+    }
+    place();
+    if (mq.addEventListener) mq.addEventListener("change", place); else if (mq.addListener) mq.addListener(place);
+    btn.addEventListener("click", function () {
+      S.scale = isLin() ? "log" : "lin"; S.yv = null; S.yOff = 0;
+      render();
+    });
+  })();
   window.addEventListener("resize", function () { closeSmaPop(); clearTimeout(rt); rt = setTimeout(render, 50); });
   if (window.ResizeObserver) new ResizeObserver(function () { render(); }).observe(cv.parentNode);
 
