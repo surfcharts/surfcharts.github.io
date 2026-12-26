@@ -188,3 +188,12 @@ body { display: flex; flex-direction: column; }
   .rail-colors { flex-direction: row; width: auto; margin: 0 0 0 2px; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid #232a34; gap: 0; }
   .col-dot { width: 22px; height: 30px; }
 }
+
+.sma-sep { height: 1px; margin: 3px 4px; background: var(--line); }
+.sma-row { display: flex; gap: 2px; }
+.sma-row button { flex: 1; text-align: center; padding: 7px 6px; }
+.sma-pop [data-zones] { text-align: left; }
+.sma-pop [data-zones][aria-checked="false"] { color: #5c6470; text-decoration: line-through; }
+.sma-macols button { display: flex; align-items: center; justify-content: center; padding: 7px 5px; }
+.sma-macols i { display: block; width: 12px; height: 12px; border-radius: 50%; }
+.sma-macols button[aria-checked="true"] i { box-shadow: 0 0 0 2px #151a22, 0 0 0 3.5px var(--blue); }

@@ -42,6 +42,8 @@
   var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6", GREY = "#c9ced6", LINE = "#6b7583";
   var SMA_C = "#8a919c", LEG_C = MLC, // = #a7adb6; legend text/samples slightly lighter so they read like the SMA lines
     CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
+  var MACOLS = { grey: "#8a919c", white: "#E6E8EB", cyan: "#0CD7F1", orange: "#FF9800" };
+  function maColor(a) { var c = MACOLS[S.macol] || MACOLS.grey; return a == null ? c : rgba(c, a); }
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DCOLS = { white: "#C3CAD3", cyan: "#0CD7F1", orange: "#FF9800" };
   var DCOL_ARROW = "#C3CAD3";
@@ -77,7 +79,7 @@
   }
 
   function coinDef(id) { for (var i = 0; i < COINS.length; i++) if (COINS[i].id === id) return COINS[i]; return null; }
-  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: null, mult: 1, lastN: 200, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null, yOff: 0, rsi: false }; // rsi: optional Wilder RSI 14 pane below price // yv: manual log10 Y range set only by a price-axis drag; yOff: log10 shift from a vertical plot pan (Y still auto-fits on zoom) // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
+  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: null, mult: 1, lastN: 200, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null, yOff: 0, rsi: false, scale: "log", zones: true, macol: "grey" }; // rsi: optional Wilder RSI 14 pane below price // yv: manual log10 Y range set only by a price-axis drag; yOff: log10 shift from a vertical plot pan (Y still auto-fits on zoom) // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
   var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null; HOVERY: cursor y (CSS px) or null for the horizontal line
@@ -218,7 +220,8 @@
   // Zone colour for the chosen SMA and multiple (chart.js zoneOfR with 2 -> N).
   function colorOf(r) {
     if (!(r > 0) || !isFinite(r)) return WHITE;
-    return r <= 1 ? CYAN : (S.mult <= 1 ? WHITE : (r < S.mult ? WHITE : ORANGE));
+    if (r <= 1) return S.zones ? CYAN : WHITE;
+    return S.mult <= 1 ? WHITE : (r < S.mult ? WHITE : (S.zones ? ORANGE : WHITE));
   }
 
   // ---------------------------------------------------------------- data (chart.js applyCard / applyMonthly)
@@ -351,7 +354,13 @@
     var t0 = Math.max(lo, Math.min(vt0, hi - span));
     return { t0: t0, t1: t0 + span };
   }
+  function isLin() { return S.scale === "lin"; }
   function clampYV(yv) {
+    if (isLin()) {
+      var sp0 = yv[1] - yv[0];
+      if (!(sp0 > 0) || !isFinite(sp0)) return null;
+      return [yv[0], yv[0] + sp0];
+    }
     var span = Math.max(0.08, Math.min(6, yv[1] - yv[0]));
     var c = (yv[0] + yv[1]) / 2;
     c = Math.max(-12, Math.min(16, c));
@@ -468,7 +477,7 @@
     var metricsH = (mob ? 43 : 56) + (fourMob ? rowH : 0);
     var yrToLeg = mob ? 24 : 34, legToNy = mob ? 12 : 18;
     // Mobile with a multiple (>= 2x) in Regular mode: legend wraps into 2 centred rows.
-    G.legRow = (mob && !G.naked && S.mult > 1 && S.mode !== "relative") ? 16 : 0;
+    G.legRow = (mob && !G.naked && S.mult > 1 && S.mode !== "relative" && S.zones) ? 16 : 0;
     var bbToNy = G.naked ? G.yr + (mob ? 15 : 22) : G.yr + yrToLeg + legToNy + G.legRow;
     var targetH = h && h > 100 ? h : (mob ? 520 : 680);
     var avail = Math.max(mob ? 140 : 200, targetH - G.T - bbToNy - metricsH);
@@ -508,16 +517,28 @@
     var bot = lo / 1.15, top = hi * 1.15;
     // Multiple view always shows the N x line with room above it (chart.js: 2x -> 2.4).
     if (S.mode === "relative") top = Math.max(top, S.mult * 1.2);
-    var l0 = Math.log10(bot), l1 = Math.log10(top);
-    G.autoY = [l0, l1];
-    if (!S.yv && S.yOff) { l0 += S.yOff; l1 += S.yOff; bot = Math.pow(10, l0); top = Math.pow(10, l1); }
-    if (S.yv) { var yv = clampYV(S.yv); l0 = yv[0]; l1 = yv[1]; bot = Math.pow(10, l0); top = Math.pow(10, l1); }
+    G.lin = isLin();
+    var l0 = 0, l1 = 1;
+    if (G.lin) {
+      // Linear price scale: same auto-fit bounds; manual ranges stored in linear units, yOff as a fraction of the span.
+      G.autoY = [bot, top];
+      if (!S.yv && S.yOff) { bot += S.yOff; top += S.yOff; }
+      if (S.yv) { var yvl = clampYV(S.yv); if (yvl) { bot = yvl[0]; top = yvl[1]; } }
+      if (!(top > bot) || !isFinite(top) || !isFinite(bot)) { bot = 0; top = 1; }
+    } else {
+      l0 = Math.log10(bot); l1 = Math.log10(top);
+      G.autoY = [l0, l1];
+      if (!S.yv && S.yOff) { l0 += S.yOff; l1 += S.yOff; bot = Math.pow(10, l0); top = Math.pow(10, l1); }
+      if (S.yv) { var yv = clampYV(S.yv); if (yv) { l0 = yv[0]; l1 = yv[1]; bot = Math.pow(10, l0); top = Math.pow(10, l1); } }
+    }
     G.bot = bot; G.top = top;
     G.t0 = t0; G.t1 = t1; G.zoomed = zoomed;
     G.X = function (t) { return G.L + (t - t0) / (t1 - t0) * (G.R - G.L); };
-    G.Y = function (p) { return G.T + (l1 - Math.log10(p)) / (l1 - l0) * (G.B - G.T); };
+    G.Y = G.lin ? function (p) { return G.T + (top - p) / (top - bot) * (G.B - G.T); }
+      : function (p) { return G.T + (l1 - Math.log10(p)) / (l1 - l0) * (G.B - G.T); };
     G.iX = function (x) { return t0 + (x - G.L) / (G.R - G.L) * (t1 - t0); };
-    G.iY = function (y) { return Math.pow(10, l1 - (y - G.T) / (G.B - G.T) * (l1 - l0)); };
+    G.iY = G.lin ? function (y) { return top - (y - G.T) / (G.B - G.T) * (top - bot); }
+      : function (y) { return Math.pow(10, l1 - (y - G.T) / (G.B - G.T) * (l1 - l0)); };
     // RSI pane (round 20): auto-fit Y to the visible RSI series while always keeping at least 30..70
     // cleanly inside, eliminating dead space above 70 and below 30.
     var rLo = Infinity, rHi = -Infinity;
@@ -660,7 +681,17 @@
       Tx(lb.s, xx, G.BB + G.yr, AX, "center"); lastRight = r;
     });
   }
+  function linTicks(G) {
+    var minPx = G.mob ? 30 : 36, range = G.top - G.bot, H = G.B - G.T;
+    if (!(range > 0) || !isFinite(range)) return [];
+    var raw = range / Math.max(2, Math.floor(H / minPx)), e = Math.pow(10, Math.floor(Math.log10(raw))), step = e * 10;
+    [1, 2, 2.5, 5, 10].some(function (m) { if (m * e >= raw) { step = m * e; return true; } return false; });
+    var out = [], k0 = Math.ceil(G.bot / step - 1e-9);
+    for (var k = k0; k * step <= G.top + step * 1e-9 && out.length < 40; k++) out.push(+(k * step).toPrecision(12));
+    return out;
+  }
   function priceTicks(G) {
+    if (G.lin) return linTicks(G);
     var minPx = G.mob ? 22 : 30, sets = [[1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8], [1, 2, 3, 5, 7], [1, 2, 5], [1]];
     for (var si = 0; si < sets.length; si++) {
       var c = [];
@@ -883,10 +914,10 @@
     var lp = D.smaWeekly ? D.smaWeekly.map(function (q) { return { x: G.X(q.t + 3.5 * DAY), s: q.s }; })
       : pts.filter(function (q) { return q.s != null; }).map(function (q) { return { x: q.cx, s: q.s }; });
     if (!isRel && S.n) {
-      x.lineJoin = "round"; x.lineCap = "round"; x.strokeStyle = SMA_C; x.lineWidth = G.smaw;
+      x.lineJoin = "round"; x.lineCap = "round"; x.strokeStyle = maColor(); x.lineWidth = G.smaw;
       x.beginPath(); lp.forEach(function (q, k) { k ? x.lineTo(q.x, G.Y(q.s)) : x.moveTo(q.x, G.Y(q.s)); }); x.stroke();
       if (S.mult > 1) dashed(x, function () { lp.forEach(function (q, k) { var y = G.Y(q.s * S.mult); k ? x.lineTo(q.x, y) : x.moveTo(q.x, y); }); },
-        "rgba(107,117,131,0.85)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+        maColor(0.85), G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
     }
     if (S.style === "line") drawLine(x, G, pts, out);
     else drawCandles(x, G, pts, opts.dpr || 1, out);
@@ -903,12 +934,12 @@
     var zs = G.share ? 15 : (G.mob ? 11.5 : 14), ls = G.share ? 15 : (G.mob ? 10.5 : 13.5);
     var gap = G.share ? 36 : (G.mob ? 14 : 28), segW = G.mob ? 14 : 22, segGap = G.mob ? 5 : 8;
     var one = S.mult <= 1;
-    var zItems = one ? [{ s: "\u2264 " + smaL + " SMA", c: CYAN }] : [{ s: "\u2264 " + smaL + " SMA", c: CYAN }, { s: "\u2265 " + multL + " " + smaL + " SMA", c: ORANGE }];
+    var zItems = !S.zones ? [] : (one ? [{ s: "\u2264 " + smaL + " SMA", c: CYAN }] : [{ s: "\u2264 " + smaL + " SMA", c: CYAN }, { s: "\u2265 " + multL + " " + smaL + " SMA", c: ORANGE }]);
     var smaW = 0, zx, zw, minGap = G.mob ? 12 : 24;
     function measure() {
-      F(700, zs); var w0 = x.measureText(zItems[0].s).width, w1 = one ? 0 : x.measureText(zItems[1].s).width;
+      F(700, zs); var w0 = zItems.length ? x.measureText(zItems[0].s).width : 0, w1 = zItems.length > 1 ? x.measureText(zItems[1].s).width : 0;
       F(500, ls); smaW = one ? segW + segGap + x.measureText(t1).width : 2 * segW + 2 * segGap + x.measureText(t1).width + x.measureText(t2).width + (G.mob ? 12 : 22);
-      zw = one ? w0 : w0 + gap + w1;
+      zw = zItems.length > 1 ? w0 + gap + w1 : w0;
       // Same placement in Regular and Multiple (the SMA items' width is reserved either way).
       var lo = G.L + smaW + minGap, hi = G.W - G.Pd - zw;
       zx = (G.L + G.R) / 2 - zw / 2; // zone group centred on the plot
@@ -928,15 +959,15 @@
     F(500, ls);
     var midY = G.zly - ls * 0.33, lx = twoRow ? (G.W - smaW) / 2 : G.L;
     if (!isRel) {
-      x.save(); x.strokeStyle = LEG_C; x.lineWidth = G.smaw; x.lineCap = "round";
+      x.save(); x.strokeStyle = S.macol === "grey" ? LEG_C : maColor(); x.lineWidth = G.smaw; x.lineCap = "round";
       x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
-      Tx(t1, lx + segW + segGap, G.zly, LEG_C);
+      Tx(t1, lx + segW + segGap, G.zly, S.macol === "grey" ? LEG_C : maColor());
       legend.push({ s: t1, x: lx, y: G.zly, w: segW + segGap + x.measureText(t1).width });
       lx += segW + segGap + x.measureText(t1).width + (G.mob ? 12 : 22);
       var lx2 = lx;
       if (!one) {
-      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, "rgba(167,173,182,0.95)", G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
-      Tx(t2, lx + segW + segGap, G.zly, LEG_C);
+      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, S.macol === "grey" ? "rgba(167,173,182,0.95)" : maColor(0.95), G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+      Tx(t2, lx + segW + segGap, G.zly, S.macol === "grey" ? LEG_C : maColor());
       legend.push({ s: t2, x: lx, y: G.zly, w: segW + segGap + x.measureText(t2).width });
       }
     }
@@ -991,7 +1022,28 @@
     LAST.hover = drawHover(ctx, GEO, D);
     drawCrossH(ctx, GEO);
     drawPreview(ctx, GEO); // drawing preview sits on top of the crosshair
+    if (MAG) drawMagnifier(ctx, GEO, dpr);
     syncUi();
+  }
+  // Mobile trend-line magnifier: a small lens above the finger (below near the top edge) showing the
+  // area around the point, zoomed, with a crosshair on the exact point. Screen only, never in Share PNG.
+  var MAG = null;
+  function drawMagnifier(x, G, dpr) {
+    var R = 46, zoom = 2, gap = 64, cx = MAG.x, cy = MAG.y - gap - R;
+    if (cy - R < G.T + 2) cy = MAG.y + gap + R;
+    cx = Math.max(G.L + R + 2, Math.min(G.R - R - 2, cx));
+    var src = cv;
+    x.save();
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.clip();
+    x.fillStyle = BG; x.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+    var sw = 2 * R / zoom;
+    x.imageSmoothingEnabled = true;
+    try { x.drawImage(src, (MAG.x - sw / 2) * dpr, (MAG.y - sw / 2) * dpr, sw * dpr, sw * dpr, cx - R, cy - R, 2 * R, 2 * R); } catch (e) {}
+    x.strokeStyle = "rgba(230,232,235,0.85)"; x.lineWidth = 1;
+    x.beginPath(); x.moveTo(cx - 9, cy); x.lineTo(cx - 3, cy); x.moveTo(cx + 3, cy); x.lineTo(cx + 9, cy);
+    x.moveTo(cx, cy - 9); x.lineTo(cx, cy - 3); x.moveTo(cx, cy + 3); x.lineTo(cx, cy + 9); x.stroke();
+    x.restore();
+    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.strokeStyle = "#8a919c"; x.lineWidth = 1.5; x.stroke(); x.restore();
   }
   // Live dashed preview while a tool is active (never in Multiple, never in the Share PNG).
   function drawPreviewIn(x, G, isRel) {
@@ -1139,6 +1191,9 @@
     if (smaBtn) smaBtn.classList.toggle("active", !!S.n);
     var offBtn = document.querySelector('#sma-pop [data-sma=""]');
     if (offBtn) offBtn.disabled = rel;
+    document.querySelectorAll("#sma-pop [data-scale]").forEach(function (b) { b.setAttribute("aria-checked", String((b.getAttribute("data-scale") === "lin") === isLin())); });
+    var zb = document.querySelector("#sma-pop [data-zones]"); if (zb) zb.setAttribute("aria-checked", String(S.zones !== false));
+    document.querySelectorAll("#sma-pop [data-macol]").forEach(function (b) { b.setAttribute("aria-checked", String(b.getAttribute("data-macol") === (S.macol || "grey"))); });
     [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["sma-pop", "sma", S.n ? String(S.n) : ""]].forEach(function (g) {
       document.querySelectorAll("#" + g[0] + " [data-" + g[1] + "]").forEach(function (b) {
         b.setAttribute("aria-checked", b.getAttribute("data-" + g[1]) === g[2] ? "true" : "false");
@@ -1167,12 +1222,13 @@
     var u = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
     return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
   }
-  var HIT = 24, EDGE_HIT = 10;
+  var HIT = 24, EDGE_HIT = 10, TOUCH_PTR = false;
+  function hitR() { return TOUCH_PTR ? 36 : HIT; } // larger invisible touch target around trend endpoints
   function hitTest(px, py) {
     // Endpoints of trend/arrow lines and edges of horizontal zones take priority over body hits,
     // so first-click drags resize/reposition endpoints cleanly.
     var here = paneNear(py);
-    var eb = null, ed = HIT;
+    var eb = null, ed = hitR();
     S.drawings.forEach(function (d) {
       if (paneOf(d) !== here || !shown(d)) return;
       if (d.type === "t") {
@@ -1190,7 +1246,7 @@
     if (eb) return eb;
     var hs = handles(GEO);
     for (var i = 0; i < hs.length; i++) {
-      var hr = hs[i].k === "tail" || hs[i].k === "tip" ? Math.min(12, arrowLen(GEO) * 0.30) : HIT;
+      var hr = hs[i].k === "tail" || hs[i].k === "tip" ? Math.min(12, arrowLen(GEO) * 0.30) : ((hs[i].k === "a" || hs[i].k === "b") ? hitR() : HIT);
       if (hs[i].pane === here && Math.hypot(px - hs[i].x, py - hs[i].y) <= hr) return { id: S.sel, k: hs[i].k };
     }
     var zb = null, zd = EDGE_HIT;
@@ -1232,7 +1288,10 @@
   function curView() { return { t0: GEO.t0, t1: GEO.t1 }; }
   function setView(v) { var D = data(); S.view = D ? clampView(v, D) : null; render(); }
   function resetView() { S.view = null; S.yv = null; S.yOff = 0; render(); }
-  function curY() { return [Math.log10(GEO.bot), Math.log10(GEO.top)]; }
+  function curY() { return GEO.lin ? [GEO.bot, GEO.top] : [Math.log10(GEO.bot), Math.log10(GEO.top)]; }
+  // Coordinate-space delta between two screen Y values (log10 units on log scale, value units on linear).
+  function dCoord(y1, y0) { return GEO.lin ? GEO.iY(y1) - GEO.iY(y0) : Math.log10(GEO.iY(y1)) - Math.log10(GEO.iY(y0)); }
+  function shiftVal(v, dl) { return GEO.lin ? v + dl : Math.pow(10, Math.log10(v) + dl); }
   function onAxis(p) { return GEO && p.x < GEO.L && p.x >= 0 && p.y >= GEO.T - 4 && p.y <= GEO.B + 4; }
   // Scale Y around the plot's vertical centre by factor f (>1 = zoom in). Turns auto-fit off.
   function scaleY(y0, f, anchor) {
@@ -1253,6 +1312,7 @@
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     var p = pos(e);
+    TOUCH_PTR = e.pointerType !== "mouse";
     ptrs[e.pointerId] = p;
     if (nPtrs() === 2) {
       // Second finger: 2D pinch zoom (horizontal=X, vertical=Y, diagonal=both) around midpoint.
@@ -1268,6 +1328,7 @@
         axis: null
       };
       pan = null; drag = null; yscale = null; down = null; cancelLp(); touchHover = false; setHover(null);
+      if (MAG) { MAG = null; render(); }
       return;
     }
     if (nPtrs() > 2) return;
@@ -1275,12 +1336,13 @@
     down = { x: p.x, y: p.y, id: e.pointerId };
     if (e.pointerType !== "mouse" && S.tool && inPlot(p)) setHover(p.x, p.y);
     if (onAxis(p)) { yscale = { y0: p.y, r: curY(), moved: false }; syncUi(); return; }
-    if (S.tool) return;
+    if (S.tool) { if (TOUCH_PTR && S.tool === "t" && inPlot(p)) { MAG = { x: p.x, y: p.y }; render(); } return; }
     var h = hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
       var selD = selected(), ap0 = selD && selD.type === "a" ? arrowPts(GEO, selD) : null;
       drag = { k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selD)), tailX: ap0 ? ap0.x1 : 0, tailY: ap0 ? ap0.y1 : 0, moved: false };
+      if (TOUCH_PTR && selD && selD.type === "t" && (h.k === "a" || h.k === "b")) MAG = { x: GEO.X(selD[h.k].t), y: yIn(GEO, paneOf(selD), selD[h.k].p), ep: true };
       render();
       return;
     }
@@ -1311,7 +1373,7 @@
     var p = pos(e);
     ptrs[e.pointerId] = p;
     if (touchHover && e.pointerId === (down && down.id)) { setHover(p.x, p.y); return; }
-    if (S.tool && e.pointerId === (down && down.id)) { setPreview(p); setHover(inPlot(p) ? p.x : null, p.y); }
+    if (S.tool && e.pointerId === (down && down.id)) { setPreview(p); setHover(inPlot(p) ? p.x : null, p.y); if (MAG) { MAG.x = p.x; MAG.y = p.y; render(); } }
     if (yscale && e.pointerId === (down && down.id)) {
       // Drag on the price axis: vertical zoom around the plot centre (down = compress / widen range).
       if (!yscale.moved && Math.abs(p.y - yscale.y0) >= 3) yscale.moved = true;
@@ -1373,9 +1435,9 @@
           dd.t = o.t + (GEO.iX(p.x) - GEO.iX(drag.x0));
           dd.p = o.p + (GEO.iRY(p.y) - GEO.iRY(drag.y0));
         } else {
-          var dla = Math.log10(GEO.iY(p.y)) - Math.log10(GEO.iY(drag.y0));
+          var dla = dCoord(p.y, drag.y0);
           dd.t = o.t + (GEO.iX(p.x) - GEO.iX(drag.x0));
-          dd.p = Math.pow(10, Math.log10(o.p) + dla);
+          dd.p = shiftVal(o.p, dla);
         }
       } else if (dd.type === "z") {
         if (drag.k === "p1" || drag.k === "p2") dd[drag.k] = vIn(GEO, pn, clampY(p.y, pn));
@@ -1383,20 +1445,20 @@
           var dvz = GEO.iRY(p.y) - GEO.iRY(drag.y0);
           dd.p1 = o.p1 + dvz; dd.p2 = o.p2 + dvz;
         } else {
-          var dlz = Math.log10(GEO.iY(p.y)) - Math.log10(GEO.iY(drag.y0));
-          dd.p1 = Math.pow(10, Math.log10(o.p1) + dlz);
-          dd.p2 = Math.pow(10, Math.log10(o.p2) + dlz);
+          var dlz = dCoord(p.y, drag.y0);
+          dd.p1 = shiftVal(o.p1, dlz);
+          dd.p2 = shiftVal(o.p2, dlz);
         }
-      } else if (drag.k === "a" || drag.k === "b") dd[drag.k] = { t: GEO.iX(clampX(p.x)), p: vIn(GEO, pn, clampY(p.y, pn)) };
+      } else if (drag.k === "a" || drag.k === "b") { dd[drag.k] = { t: GEO.iX(clampX(p.x)), p: vIn(GEO, pn, clampY(p.y, pn)) }; if (MAG) MAG = { x: GEO.X(dd[drag.k].t), y: yIn(GEO, pn, dd[drag.k].p), ep: true }; }
       else if (pn === "rsi") {
         // RSI pane: linear shift in RSI units.
         var dtr = GEO.iX(p.x) - GEO.iX(drag.x0), dv = GEO.iRY(p.y) - GEO.iRY(drag.y0);
         dd.a = { t: o.a.t + dtr, p: o.a.p + dv };
         dd.b = { t: o.b.t + dtr, p: o.b.p + dv };
       } else {
-        var dt = GEO.iX(p.x) - GEO.iX(drag.x0), dl = Math.log10(GEO.iY(p.y)) - Math.log10(GEO.iY(drag.y0));
-        dd.a = { t: o.a.t + dt, p: Math.pow(10, Math.log10(o.a.p) + dl) };
-        dd.b = { t: o.b.t + dt, p: Math.pow(10, Math.log10(o.b.p) + dl) };
+        var dt = GEO.iX(p.x) - GEO.iX(drag.x0), dl = dCoord(p.y, drag.y0);
+        dd.a = { t: o.a.t + dt, p: shiftVal(o.a.p, dl) };
+        dd.b = { t: o.b.t + dt, p: shiftVal(o.b.p, dl) };
       }
       render();
     } else if (pan) {
@@ -1411,6 +1473,7 @@
         // A vertical plot pan shifts Y but does not lock it: unless the price axis was dragged, Y keeps
         // auto-fitting to the visible candles on zoom, carried along by this offset.
         if (S.yv) S.yv = clampYV([pan.yr[0] + dl, pan.yr[1] + dl]);
+        else if (GEO.lin) S.yOff = (pan.yr[0] + dl) - GEO.autoY[0];
         else S.yOff = Math.max(-8, Math.min(8, (pan.yr[0] + dl) - GEO.autoY[0]));
       }
       setView({ t0: pan.v.t0 - sh, t1: pan.v.t1 - sh });
@@ -1420,6 +1483,7 @@
     if (!(e.pointerId in ptrs)) return;
     delete ptrs[e.pointerId];
     if (nPtrs() < 2) pinch = null;
+    if (MAG) { MAG = null; setTimeout(render, 0); }
     if (!down || e.pointerId !== down.id) return;
     cancelLp();
     if (touchHover) { touchHover = false; down = null; pan = null; setHover(null); return; }
@@ -1617,6 +1681,16 @@
     if (smaPop.hidden) openSmaPop(); else closeSmaPop();
   });
   if (smaPop) smaPop.addEventListener("click", function (e) {
+    var ob = e.target.closest("[data-scale],[data-zones],[data-macol]");
+    if (ob) {
+      if (ob.hasAttribute("data-scale")) {
+        var ns = ob.getAttribute("data-scale") === "lin" ? "lin" : "log";
+        if (ns !== S.scale) { S.scale = ns; S.yv = null; S.yOff = 0; }
+      } else if (ob.hasAttribute("data-zones")) S.zones = !S.zones;
+      else { var mc = ob.getAttribute("data-macol"); if (MACOLS[mc]) S.macol = mc; }
+      render();
+      return;
+    }
     var b = e.target.closest("[data-sma]");
     if (!b || b.disabled) return;
     var raw = b.getAttribute("data-sma");
@@ -1757,8 +1831,8 @@
   function viewKey() { return VIEW_PFX + S.coin + "." + S.tf + "." + S.mode; }
   function persistState() {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ mode: S.mode, tf: S.tf, style: S.style, n: S.n, lastN: S.lastN, mult: S.mult, rsi: !!S.rsi, dcol: S.dcol || "white" }));
-      localStorage.setItem(viewKey(), JSON.stringify({ view: S.view, yv: S.yv, yOff: S.yOff || 0 }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ mode: S.mode, tf: S.tf, style: S.style, n: S.n, lastN: S.lastN, mult: S.mult, rsi: !!S.rsi, dcol: S.dcol || "white", scale: S.scale, zones: S.zones !== false, macol: S.macol || "grey" }));
+      localStorage.setItem(viewKey(), JSON.stringify({ view: S.view, yv: S.yv, yOff: S.yOff || 0, scale: S.scale }));
     } catch (e) {}
   }
   function restoreUi() {
@@ -1775,6 +1849,9 @@
     var m = Math.round(+u.mult); if (isFinite(m)) S.mult = Math.max(1, Math.min(4, m));
     S.rsi = u.rsi === true;
     if (u.dcol === "white" || u.dcol === "cyan" || u.dcol === "orange") S.dcol = u.dcol;
+    if (u.scale === "lin" || u.scale === "log") S.scale = u.scale;
+    if (u.zones === false) S.zones = false;
+    if (MACOLS[u.macol]) S.macol = u.macol;
   }
   function restoreView() {
     var v;
@@ -1783,7 +1860,9 @@
     var fin = function (x) { return typeof x === "number" && isFinite(x); };
     S.view = v.view && fin(v.view.t0) && fin(v.view.t1) && v.view.t1 > v.view.t0 ? { t0: v.view.t0, t1: v.view.t1 } : null;
     S.yv = Array.isArray(v.yv) && fin(v.yv[0]) && fin(v.yv[1]) && v.yv[1] > v.yv[0] ? v.yv : null;
-    S.yOff = fin(v.yOff) ? Math.max(-8, Math.min(8, v.yOff)) : 0;
+    S.yOff = fin(v.yOff) ? (isLin() ? v.yOff : Math.max(-8, Math.min(8, v.yOff))) : 0;
+    // Y ranges are stored in the scale's own units: ignore them if saved under the other scale.
+    if ((v.scale === "lin" ? "lin" : "log") !== S.scale) { S.yv = null; S.yOff = 0; }
   }
   var initCoin = null, urlCoin = null;
   try {
