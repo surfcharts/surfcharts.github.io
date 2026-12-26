@@ -135,6 +135,8 @@ body { display: flex; flex-direction: column; }
   .topbar { padding: 5px 6px; gap: 5px; flex-wrap: wrap; }
   .top-left { width: 100%; gap: 5px; justify-content: space-between; }
   .top-right { width: 100%; gap: 6px; justify-content: space-between; }
+  /* Mobile: the symbol row (Menu, symbol, Log/Linear, Share) goes on top; the chart-style row goes below. */
+  .top-right { order: -1; }
   .toggle button.sq-btn { width: 30px; height: 30px; }
   .toggle button.tf-btn { font-size: 11px; }
   .share { font-size: 11.5px; padding: 0 10px; height: 28px; }
