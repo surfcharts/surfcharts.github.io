@@ -40,10 +40,10 @@
 
   var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif';
   var BG = "#12161c", GRID = "#272d36", AX = "#b0b6bf", INK = "#f2f1ec", WMC = "#8a919c", MLC = "#a7adb6", GREY = "#c9ced6", LINE = "#6b7583";
-  var SMA_C = "#8a919c", LEG_C = MLC, // = #a7adb6; legend text/samples slightly lighter so they read like the SMA lines
+  var SMA_C = "#a7adb6", LEG_C = MLC, // SMA and legend: one neutral grey #a7adb6
     CYAN = "#0CD7F1", WHITE = "#E6E8EB", ORANGE = "#FF9800";
-  var MACOLS = { grey: "#8a919c", white: "#E6E8EB", cyan: "#0CD7F1", orange: "#FF9800" };
-  function maColor(a) { var c = MACOLS[S.macol] || MACOLS.grey; return a == null ? c : rgba(c, a); }
+  // All SMAs use the neutral grey; a previously saved SMA color choice is ignored.
+  function maColor(a) { return a == null ? SMA_C : rgba(SMA_C, a); }
   var DRAW_C = "#C3CAD3"; // light grey, drawn heavier than the SMA line
   var DCOLS = { white: "#C3CAD3", cyan: "#0CD7F1", orange: "#FF9800" };
   var DCOL_ARROW = "#C3CAD3";
@@ -79,7 +79,7 @@
   }
 
   function coinDef(id) { for (var i = 0; i < COINS.length; i++) if (COINS[i].id === id) return COINS[i]; return null; }
-  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: null, mult: 1, lastN: 200, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null, yOff: 0, rsi: false, scale: "log", zones: true, macol: "grey" }; // rsi: optional Wilder RSI 14 pane below price // yv: manual log10 Y range set only by a price-axis drag; yOff: log10 shift from a vertical plot pan (Y still auto-fits on zoom) // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
+  var S = { coin: "btc", mode: "price", tf: "weekly", style: "candle", n: null, mult: 1, lastN: 200, tool: null, sel: null, pending: null, drawings: [], view: null, yv: null, yOff: 0, rsi: false, scale: "log", zones: true }; // rsi: optional Wilder RSI 14 pane below price // yv: manual log10 Y range set only by a price-axis drag; yOff: log10 shift from a vertical plot pan (Y still auto-fits on zoom) // yv: manual log10 Y range [l0, l1] (auto-fit off), or null // tool null = idle (no drawing tool)
   var RAW = {}, LIVE = {};
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
   var GEO = null, LAST = null, LASTSHARE = null, HOVER = null; // HOVER: crosshair x (CSS px) or null; HOVERY: cursor y (CSS px) or null for the horizontal line
@@ -481,7 +481,7 @@
       if (G.naked) { var sCut = (G.ny - G.zly) + 44 - 30; G.ny = G.BB + G.yr + 30; G.nakedCut = sCut; }
       G.ml = 16; G.mv = 30; G.mly = 26; G.mvy = 62;
       G.H = SHARE_H + (G.rsi ? sRGap + sRH : 0) - (G.naked ? G.nakedCut : 0);
-      G.lw = 2.25; G.smaw = 1.25;
+      G.lw = 2.25; G.smaw = 1.5;
       return G;
     }
     // Fullscreen fixed-viewport layout (round 20): fits exact container w x h with zero page scroll.
@@ -515,7 +515,7 @@
     G.zly = G.BB + G.yr + yrToLeg;
     G.ny = G.BB + bbToNy;
     G.H = targetH;
-    G.lw = mob ? 1.75 : 2.25; G.smaw = mob ? 1.1 : 1.25;
+    G.lw = mob ? 1.75 : 2.25; G.smaw = 1.5;
     return G;
   }
   function scales(G, D) {
@@ -958,7 +958,7 @@
       x.lineJoin = "round"; x.lineCap = "round"; x.strokeStyle = maColor(); x.lineWidth = G.smaw;
       x.beginPath(); lp.forEach(function (q, k) { k ? x.lineTo(q.x, G.Y(q.s)) : x.moveTo(q.x, G.Y(q.s)); }); x.stroke();
       if (S.mult > 1) dashed(x, function () { lp.forEach(function (q, k) { var y = G.Y(q.s * S.mult); k ? x.lineTo(q.x, y) : x.moveTo(q.x, y); }); },
-        maColor(0.85), G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
+        maColor(0.85), G.mob ? 1.5 : 1.62, G.mob ? [3, 3] : [5, 4]);
     }
     if (S.style === "line") drawLine(x, G, pts, out);
     else drawCandles(x, G, pts, opts.dpr || 1, out);
@@ -1000,15 +1000,15 @@
     F(500, ls);
     var midY = G.zly - ls * 0.33, lx = twoRow ? (G.W - smaW) / 2 : G.L;
     if (!isRel) {
-      x.save(); x.strokeStyle = S.macol === "grey" ? LEG_C : maColor(); x.lineWidth = G.smaw; x.lineCap = "round";
+      x.save(); x.strokeStyle = LEG_C; x.lineWidth = G.smaw; x.lineCap = "round";
       x.beginPath(); x.moveTo(lx, midY); x.lineTo(lx + segW, midY); x.stroke(); x.restore();
-      Tx(t1, lx + segW + segGap, G.zly, S.macol === "grey" ? LEG_C : maColor());
+      Tx(t1, lx + segW + segGap, G.zly, LEG_C);
       legend.push({ s: t1, x: lx, y: G.zly, w: segW + segGap + x.measureText(t1).width });
       lx += segW + segGap + x.measureText(t1).width + (G.mob ? 12 : 22);
       var lx2 = lx;
       if (!one) {
-      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, S.macol === "grey" ? "rgba(167,173,182,0.95)" : maColor(0.95), G.mob ? 1.1 : 1.35, G.mob ? [3, 3] : [5, 4]);
-      Tx(t2, lx + segW + segGap, G.zly, S.macol === "grey" ? LEG_C : maColor());
+      dashed(x, function () { x.moveTo(lx2, midY); x.lineTo(lx2 + segW, midY); }, maColor(0.95), G.mob ? 1.5 : 1.62, G.mob ? [3, 3] : [5, 4]);
+      Tx(t2, lx + segW + segGap, G.zly, LEG_C);
       legend.push({ s: t2, x: lx, y: G.zly, w: segW + segGap + x.measureText(t2).width });
       }
     }
@@ -1275,7 +1275,6 @@
     var scb = document.getElementById("b-scale");
     if (scb) { var sl = isLin() ? "Linear" : "Log"; if (scb.textContent !== sl) scb.textContent = sl; scb.setAttribute("data-lin", isLin() ? "1" : "0"); scb.setAttribute("aria-label", "Price scale: " + sl); }
     var zb = document.querySelector("#sma-pop [data-zones]"); if (zb) zb.setAttribute("aria-checked", String(S.zones !== false));
-    document.querySelectorAll("#sma-pop [data-macol]").forEach(function (b) { b.setAttribute("aria-checked", String(b.getAttribute("data-macol") === (S.macol || "grey"))); });
     [["g-mode", "mode", S.mode], ["g-tf", "tf", S.tf], ["g-style", "style", S.style], ["sma-pop", "sma", S.n ? String(S.n) : ""]].forEach(function (g) {
       document.querySelectorAll("#" + g[0] + " [data-" + g[1] + "]").forEach(function (b) {
         b.setAttribute("aria-checked", b.getAttribute("data-" + g[1]) === g[2] ? "true" : "false");
@@ -1781,10 +1780,9 @@
     if (smaPop.hidden) openSmaPop(); else closeSmaPop();
   });
   if (smaPop) smaPop.addEventListener("click", function (e) {
-    var ob = e.target.closest("[data-zones],[data-macol]");
+    var ob = e.target.closest("[data-zones]");
     if (ob) {
-      if (ob.hasAttribute("data-zones")) S.zones = !S.zones;
-      else { var mc = ob.getAttribute("data-macol"); if (MACOLS[mc]) S.macol = mc; }
+      S.zones = !S.zones;
       render();
       return;
     }
@@ -1947,7 +1945,7 @@
   function viewKey() { return VIEW_PFX + S.coin + "." + S.tf + "." + S.mode; }
   function persistState() {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ mode: S.mode, tf: S.tf, style: S.style, n: S.n, lastN: S.lastN, mult: S.mult, rsi: !!S.rsi, dcol: S.dcol || "white", scale: S.scale, zones: S.zones !== false, macol: S.macol || "grey" }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ mode: S.mode, tf: S.tf, style: S.style, n: S.n, lastN: S.lastN, mult: S.mult, rsi: !!S.rsi, dcol: S.dcol || "white", scale: S.scale, zones: S.zones !== false }));
       localStorage.setItem(viewKey(), JSON.stringify({ view: S.view, yv: S.yv, yOff: S.yOff || 0, scale: S.scale }));
     } catch (e) {}
   }
@@ -1967,7 +1965,6 @@
     if (u.dcol === "white" || u.dcol === "cyan" || u.dcol === "orange") S.dcol = u.dcol;
     if (u.scale === "lin" || u.scale === "log") S.scale = u.scale;
     if (u.zones === false) S.zones = false;
-    if (MACOLS[u.macol]) S.macol = u.macol;
   }
   function restoreView() {
     var v;

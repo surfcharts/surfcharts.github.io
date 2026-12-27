@@ -203,12 +203,6 @@ body { display: flex; flex-direction: column; }
 .sma-row button { flex: 1; text-align: center; padding: 7px 6px; }
 .sma-pop [data-zones] { text-align: left; }
 .sma-pop [data-zones][aria-checked="false"] { color: #5c6470; text-decoration: line-through; }
-.sma-macols button { display: flex; align-items: center; justify-content: center; padding: 7px 5px; }
-.sma-macols i { display: block; width: 12px; height: 12px; border-radius: 50%; }
-.sma-macols button[aria-checked="true"] i { box-shadow: 0 0 0 2px #151a22, 0 0 0 3.5px var(--ink); }
-@media (min-width: 721px) {
-  .sma-macols button[aria-checked="true"] i { box-shadow: 0 0 0 2px #151a22, 0 0 0 4px var(--ink); }
-}
 /* Enabled "Zones" label: neutral light instead of the selected-period cyan (misleading with 2x multiple zones). Off stays muted and struck through. */
 .sma-pop [data-zones][aria-checked="true"] { color: var(--ink); }
 /* Desktop color circles, matched to the neat mobile look: even 12px dots sit on whole pixels at 1x so the
@@ -216,8 +210,6 @@ body { display: flex; flex-direction: column; }
    a little side room so the first ring is never clipped by the menu edge. Mobile circles unchanged. */
 @media (min-width: 721px) {
   .col-dot span { width: 12px; height: 12px; }
-  .sma-macols { padding: 0 3px; }
-  .sma-macols button[aria-checked="true"], .sma-macols button:hover:not(:disabled) { background: transparent; }
 }
 
 /* Compact Log/Linear toggle: next to the chart-style controls on desktop, in the free space of the
