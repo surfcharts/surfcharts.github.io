@@ -1286,8 +1286,13 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
     var hovCur = HOV_K === "p1" || HOV_K === "p2" ? "ns-resize" : "pointer";
-    cv.style.cursor = yscale ? "ns-resize" : (drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV_AXIS && !S.tool ? "ns-resize" : (HOV && !S.tool ? hovCur : (S.tool ? THIN_CROSS : "default"))));
+    // Trend Lines: thin cross while hovering the line or an endpoint and while pressing/dragging it (whole line or endpoint).
+    var trendDrag = !!(drag && drag.orig && drag.orig.type === "t");
+    var hovD = HOV && !S.tool ? drawingById(HOV) : null;
+    var trendHov = !!(hovD && hovD.type === "t");
+    cv.style.cursor = yscale ? "ns-resize" : (trendDrag ? THIN_CROSS : (drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV_AXIS && !S.tool ? "ns-resize" : (trendHov ? THIN_CROSS : (HOV && !S.tool ? hovCur : (S.tool ? THIN_CROSS : "default"))))));
   }
+  function drawingById(id) { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === id) return S.drawings[i]; return null; }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
     var d = selected();
