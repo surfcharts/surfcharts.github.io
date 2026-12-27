@@ -1226,6 +1226,8 @@
     if (hraf) return;
     hraf = requestAnimationFrame(function () { hraf = 0; render(); });
   }
+  // Drawing tools: small thin cross (1 CSS px light stroke, faint dark outline), hotspot at its center; native crosshair if unsupported.
+  var THIN_CROSS = 'image-set(url("cursor-thin.png?v=1") 1x, url("cursor-thin-2x.png?v=1") 2x) 12 12, crosshair';
   function syncUi() {
     var rel = S.mode === "relative";
     document.getElementById("b-del").hidden = !S.sel || !visDrawing(selected());
@@ -1261,7 +1263,7 @@
       b.setAttribute("aria-pressed", b.getAttribute("data-tool") === S.tool ? "true" : "false");
     });
     var hovCur = HOV_K === "p1" || HOV_K === "p2" ? "ns-resize" : "pointer";
-    cv.style.cursor = yscale ? "ns-resize" : (drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV_AXIS && !S.tool ? "ns-resize" : (HOV && !S.tool ? hovCur : (S.tool ? "crosshair" : "default"))));
+    cv.style.cursor = yscale ? "ns-resize" : (drag && drag.moved ? (drag.k === "p1" || drag.k === "p2" ? "ns-resize" : "grabbing") : (HOV_AXIS && !S.tool ? "ns-resize" : (HOV && !S.tool ? hovCur : (S.tool ? THIN_CROSS : "default"))));
   }
   function selected() { for (var i = 0; i < S.drawings.length; i++) if (S.drawings[i].id === S.sel) return S.drawings[i]; return null; }
   function handles(G) {
