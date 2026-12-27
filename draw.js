@@ -105,6 +105,29 @@
   function save() { try { localStorage.setItem(key(S.coin), JSON.stringify(S.drawings)); } catch (e) {} }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
+  // ---------------------------------------------------------------- undo / redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z)
+  // Session-only history, one undo stack and one redo stack per symbol. Each entry is the drawing state
+  // (drawings, selection, unfinished first point and its tool) from just before a drawing action.
+  var HIST = {};
+  function hist(c) { return HIST[c] || (HIST[c] = { undo: [], redo: [] }); }
+  function snapState() { return { drawings: JSON.parse(JSON.stringify(S.drawings)), sel: S.sel, pending: S.pending ? JSON.parse(JSON.stringify(S.pending)) : null, tool: S.tool }; }
+  function pushUndo(before) {
+    var h = hist(S.coin);
+    h.undo.push(before || snapState());
+    if (h.undo.length > 200) h.undo.shift();
+    h.redo.length = 0;
+  }
+  function restoreState(st) {
+    S.drawings = JSON.parse(JSON.stringify(st.drawings));
+    S.pending = st.pending ? JSON.parse(JSON.stringify(st.pending)) : null;
+    S.tool = st.tool; // e.g. undoing an unfinished first point keeps the Trend/zone tool active for a new first click
+    S.sel = st.sel && S.drawings.some(function (d) { return d.id === st.sel; }) ? st.sel : null;
+    PREVIEW = null; MAG = null;
+    save(); render(); // view, zoom and Y scale are untouched
+  }
+  function undo() { var h = hist(S.coin); if (!h.undo.length) return; h.redo.push(snapState()); restoreState(h.undo.pop()); }
+  function redo() { var h = hist(S.coin); if (!h.redo.length) return; h.undo.push(snapState()); restoreState(h.redo.pop()); }
+
   // ---------------------------------------------------------------- helpers copied from chart.js
   function ms(s) { return Date.parse(s + "T00:00:00Z"); }
   function addDaysIso(iso, d) { return new Date(ms(iso) + d * DAY).toISOString().slice(0, 10); }
@@ -1400,7 +1423,7 @@
     if (h) {
       S.sel = h.id;
       var selD = selected(), ap0 = selD && selD.type === "a" ? arrowPts(GEO, selD) : null;
-      drag = { k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selD)), tailX: ap0 ? ap0.x1 : 0, tailY: ap0 ? ap0.y1 : 0, moved: false };
+      drag = { before: snapState(), k: h.k, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(selD)), tailX: ap0 ? ap0.x1 : 0, tailY: ap0 ? ap0.y1 : 0, moved: false };
       if (TOUCH_PTR && selD && selD.type === "t" && (h.k === "a" || h.k === "b")) MAG = { x: GEO.X(selD[h.k].t), y: yIn(GEO, paneOf(selD), selD[h.k].p), ep: true };
       render();
       return;
@@ -1562,8 +1585,8 @@
       return;
     }
     if (drag) {
-      var mv = drag.moved; drag = null;
-      if (mv) { save(); render(); return; }
+      var mv = drag.moved, before = drag.before; drag = null;
+      if (mv) { if (before) pushUndo(before); save(); render(); return; } // the whole drag is one action
       // A click on a line selects it; it also counts as a tap, so a double-click on a line resets the view.
       var nowS = Date.now();
       if (lastTap && nowS - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; resetView(); return; }
@@ -1590,19 +1613,23 @@
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
+      pushUndo();
       if (pn === "price") d.mode = S.mode; S.drawings.push(d); d.color = S.dcol || "white"; S.sel = d.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "a") {
       var da = { id: uid(), type: "a", t: pt.t, p: pt.p, ang: Math.PI / 4, pane: pn };
+      pushUndo();
       if (pn === "price") da.mode = S.mode; S.drawings.push(da); da.color = S.dcol || "white"; S.sel = da.id; S.tool = null; PREVIEW = null; save();
     } else if (S.tool === "t") {
-      if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
+      if (!S.pending) { pushUndo(); S.pending = { t: pt.t, p: pt.p, pane: pn }; }
       else {
+        pushUndo();
         var d2 = { id: uid(), type: "t", a: { t: S.pending.t, p: S.pending.p }, b: pt, pane: pn };
         if (pn === "price") d2.mode = S.mode; S.drawings.push(d2); d2.color = S.dcol || "white"; S.sel = d2.id; S.pending = null; S.tool = null; PREVIEW = null; save();
       }
     } else if (S.tool === "z") {
-      if (!S.pending) S.pending = { t: pt.t, p: pt.p, pane: pn };
+      if (!S.pending) { pushUndo(); S.pending = { t: pt.t, p: pt.p, pane: pn }; }
       else {
+        pushUndo();
         var zy1 = yIn(GEO, pn, S.pending.p), zy2 = clampY(p.y, pn);
         var p1 = S.pending.p, p2 = pt.p;
         if (Math.abs(zy2 - zy1) < 6) {
@@ -1663,6 +1690,7 @@
 
   function deleteSelected() {
     if (!S.sel) return;
+    pushUndo();
     S.drawings = S.drawings.filter(function (d) { return d.id !== S.sel; });
     S.sel = null; save(); render();
   }
@@ -1691,6 +1719,14 @@
     if (smaPop && !smaPop.hidden && !smaPop.contains(e.target) && e.target !== smaBtnEl && !smaBtnEl.contains(e.target)) closeSmaPop();
   });
   document.addEventListener("keydown", function (e) {
+    var k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (k === "z" || e.code === "KeyZ")) {
+      var te = e.target, tg = te && te.tagName;
+      if (tg === "INPUT" || tg === "TEXTAREA" || (te && te.isContentEditable)) return; // normal text undo
+      e.preventDefault(); // also stops the browser's own undo (e.g. Safari reopening a closed tab)
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
     if (e.key === "Escape" && smaPop && !smaPop.hidden) { closeSmaPop(); return; }
     if (e.key === "Escape" && (S.tool || S.pending)) { S.tool = null; S.pending = null; PREVIEW = null; render(); return; }
     if (e.key !== "Delete" && e.key !== "Backspace") return;
@@ -1773,6 +1809,7 @@
       if (!DCOLS[c]) return;
       S.dcol = c;
       var sd = S.sel ? selected() : null;
+      if (sd && sd.color !== c) pushUndo();
       if (sd) { sd.color = c; save(); }
       render();
     });
