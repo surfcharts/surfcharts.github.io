@@ -227,3 +227,47 @@ body { display: flex; flex-direction: column; }
 }
 /* Magnifier overlay: lets the lens rise above the chart canvas (over the top bar) so it stays above the finger. */
 #mag-ov { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 40; display: none; }
+
+/* Callout picker + inline text editor popover (shown only while a callout is selected). */
+.co-pop {
+  position: fixed; z-index: 60; width: 236px; max-width: calc(100vw - 12px); padding: 6px;
+  background: #151a22; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.56); display: flex; flex-direction: column; gap: 5px;
+}
+.co-pop[hidden] { display: none; }
+.co-src {
+  display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card);
+}
+.co-src[hidden] { display: none; }
+.co-src button {
+  flex: 1; appearance: none; margin: 0; border: 0; background: transparent; color: var(--ax);
+  font: 600 11.5px/1 var(--font); height: 28px; cursor: pointer; padding: 0 4px;
+}
+.co-src button + button { border-left: 1px solid var(--line); }
+.co-src button[aria-checked="true"] { background: var(--btn); color: var(--ink); }
+.co-src button:hover:not([aria-checked="true"]) { background: #1a2028; color: var(--ink); }
+.co-stats { display: flex; flex-direction: column; gap: 2px; }
+.co-stats button {
+  appearance: none; margin: 0; border: 0; border-radius: 5px; background: transparent;
+  color: var(--ax); font: 500 11.5px/1.25 var(--font); padding: 6px 8px;
+  text-align: left; cursor: pointer; white-space: normal;
+}
+.co-stats button:hover { background: #1e2530; color: var(--ink); }
+.co-stats button[aria-checked="true"] { background: var(--btn); color: var(--blue); }
+.co-edits {
+  display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid #232a34;
+}
+.co-inp {
+  width: 100%; appearance: none; -webkit-appearance: none;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--bg);
+  color: var(--ink); font: 600 12px/1.2 var(--font); padding: 5px 7px; outline: none;
+}
+.co-inp-sub { font-weight: 400; color: #c9ced6; }
+.co-inp:focus { border-color: var(--blue); }
+@media (max-width: 720px) {
+  .co-pop { width: 248px; }
+  .co-src button { height: 36px; font-size: 12px; }
+  .co-stats button { min-height: 36px; padding: 8px 9px; font-size: 12px; }
+  /* 16px on mobile prevents iOS Safari auto-zoom on input focus. */
+  .co-inp { font-size: 16px; padding: 7px 8px; }
+}

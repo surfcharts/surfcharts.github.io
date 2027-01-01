@@ -122,7 +122,7 @@
     S.pending = st.pending ? JSON.parse(JSON.stringify(st.pending)) : null;
     S.tool = st.tool; // e.g. undoing an unfinished first point keeps the Trend/zone tool active for a new first click
     S.sel = st.sel && S.drawings.some(function (d) { return d.id === st.sel; }) ? st.sel : null;
-    PREVIEW = null; MAG = null;
+    PREVIEW = null; MAG = null; closeCoPop();
     save(); render(); // view, zoom and Y scale are untouched
   }
   function undo() { var h = hist(S.coin); if (!h.undo.length) return; h.redo.push(snapState()); restoreState(h.undo.pop()); }
@@ -746,7 +746,7 @@
   // ---------------------------------------------------------------- panes + drawings
   function paneOf(d) { return d && d.pane === "rsi" ? "rsi" : "price"; }
   function modeOf(d) { return d && d.mode === "relative" ? "relative" : "price"; }
-  function visDrawing(d) { return !!d && (paneOf(d) === "rsi" || modeOf(d) === S.mode); }
+  function visDrawing(d) { return !!d && (d.type !== "c" || !d.tf || d.tf === S.tf) && (paneOf(d) === "rsi" || modeOf(d) === S.mode); }
   function shown(d, G) { return visDrawing(d) && (paneOf(d) === "price" || !!(G || GEO || {}).rsi); }
   // Screen Y of a drawing value in its pane, and back.
   function yIn(G, pane, v) { return pane === "rsi" ? G.RY(v) : G.Y(v); }
@@ -771,6 +771,181 @@
   }
   // Selection dots: very faint fill (~12%) so the candle/wick underneath stays visible, with the usual outline.
   function dotFill(x, col) { x.fillStyle = rgba(col, 0.12); }
+
+  // ---------------------------------------------------------------- callout tool
+  function fmtCalloutDate(iso, interval) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""), mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    if (!m) return iso || "";
+    if (interval === "weekly") return mo[+m[2] - 1] + " " + (+m[3]) + ", " + m[1];
+    if (interval === "3m") return "Q" + (Math.floor((+m[2] - 1) / 3) + 1) + " " + m[1];
+    return mo[+m[2] - 1] + " " + m[1];
+  }
+  function isBarClosed(D, i) { return barEnd(D, i) <= Date.now(); }
+  function barCenterT(D, i) { return (ms(D.W[i][0]) + barEnd(D, i)) / 2; }
+  function barIndexByIso(D, iso) {
+    if (!D || !D.W) return -1;
+    for (var i = 0; i < D.W.length; i++) if (D.W[i][0] === iso) return i;
+    return -1;
+  }
+  function nearestBarIndex(G, D, px, pane) {
+    var best = -1, bd = Infinity;
+    for (var i = 0; i < D.W.length; i++) {
+      if (pane === "rsi" && D.rsi[i] == null) continue;
+      if (pane === "price" && S.mode === "relative" && D.sm[i] == null) continue;
+      var cx = G.X(barCenterT(D, i));
+      if (cx < G.L - 10 || cx > G.R + 10) continue;
+      var dist = Math.abs(cx - px);
+      if (dist < bd) { bd = dist; best = i; }
+    }
+    return best;
+  }
+  function calloutAnchorVal(D, i, pane, src, isRel) {
+    if (pane === "rsi") return D.rsi[i];
+    var raw = src === "low" ? D.lo[i] : (src === "high" ? D.hi[i] : D.cl[i]);
+    if (isRel) return D.sm[i] != null ? raw / D.sm[i] : null;
+    return raw;
+  }
+  function fmtCalloutVal(v, pane, isRel) {
+    if (v == null || !isFinite(v)) return "\u2014";
+    if (pane === "rsi") return v.toFixed(1);
+    if (isRel) return v.toFixed(2) + "x";
+    return fmtV(v);
+  }
+  function calloutStats(D, i, pane, src) {
+    var out = [], open = !isBarClosed(D, i), suf = open ? " so far" : "";
+    if (pane === "rsi") {
+      var rv = D.rsi[i];
+      if (rv != null) {
+        var prevR = -1;
+        for (var j = i - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null) { prevR = j; break; } }
+        if (prevR >= 0) {
+          if (rv < D.rsi[prevR]) {
+            var hitL = -1;
+            for (j = prevR - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null && D.rsi[j] < rv) { hitL = j; break; } }
+            out.push({ key: "rsi_low", dir: 1, label: hitL >= 0 ? "Lowest RSI close since " + fmtCalloutDate(D.W[hitL][0], D.interval) + suf : "Lowest RSI close ever" + suf });
+          } else if (rv > D.rsi[prevR]) {
+            var hitH = -1;
+            for (j = prevR - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null && D.rsi[j] > rv) { hitH = j; break; } }
+            out.push({ key: "rsi_high", dir: -1, label: hitH >= 0 ? "Highest RSI close since " + fmtCalloutDate(D.W[hitH][0], D.interval) + suf : "Highest RSI close ever" + suf });
+          }
+        }
+      }
+      out.push({ key: "val", dir: 0, label: "", title: "Value only" });
+      return out;
+    }
+    var prev = -1;
+    for (var k = i - 1; k >= 0; k--) { if (isBarClosed(D, k)) { prev = k; break; } }
+    if (S.n && src === "close" && D.sm[i] != null && prev >= 0 && D.sm[prev] != null) {
+      var smaName = SMAS[S.n] + " SMA";
+      if (D.cl[i] < D.sm[i] && D.cl[prev] >= D.sm[prev]) {
+        var sb = -1;
+        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && D.sm[k] != null && D.cl[k] < D.sm[k]) { sb = k; break; } }
+        out.push({ key: "sma_below", dir: 1, label: sb >= 0 ? "First close below " + smaName + " since " + fmtCalloutDate(D.W[sb][0], D.interval) + suf : "First close below " + smaName + " ever" + suf });
+      } else if (D.cl[i] > D.sm[i] && D.cl[prev] <= D.sm[prev]) {
+        var sa = -1;
+        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && D.sm[k] != null && D.cl[k] > D.sm[k]) { sa = k; break; } }
+        out.push({ key: "sma_above", dir: -1, label: sa >= 0 ? "First close above " + smaName + " since " + fmtCalloutDate(D.W[sa][0], D.interval) + suf : "First close above " + smaName + " ever" + suf });
+      }
+    }
+    var arr = src === "low" ? D.lo : (src === "high" ? D.hi : D.cl);
+    var noun = src === "low" ? "low" : (src === "high" ? "high" : "close");
+    var pv = arr[i];
+    if (prev >= 0 && pv != null) {
+      if (pv < arr[prev]) {
+        var pl = -1;
+        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && arr[k] < pv) { pl = k; break; } }
+        out.push({ key: "low_since", dir: 1, label: pl >= 0 ? "Lowest " + noun + " since " + fmtCalloutDate(D.W[pl][0], D.interval) + suf : "Lowest " + noun + " ever" + suf });
+      } else if (pv > arr[prev]) {
+        var ph = -1;
+        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && arr[k] > pv) { ph = k; break; } }
+        out.push({ key: "high_since", dir: -1, label: ph >= 0 ? "Highest " + noun + " since " + fmtCalloutDate(D.W[ph][0], D.interval) + suf : "Highest " + noun + " ever" + suf });
+      }
+    }
+    out.push({ key: "val", dir: src === "low" ? 1 : (src === "high" ? -1 : 0), label: "", title: "Value only" });
+    return out;
+  }
+  function calloutColor(d) {
+    var k = colKey(d);
+    if (k === "cyan") return { txt: CYAN, ring: CYAN, line: rgba(CYAN, 0.7) };
+    if (k === "orange") return { txt: ORANGE, ring: ORANGE, line: rgba(ORANGE, 0.7) };
+    return { txt: INK, ring: "#E6E8EB", line: "rgba(230,232,235,0.58)" };
+  }
+  function calloutLayout(x, G, d) {
+    var pn = paneOf(d), ax = G.X(d.t), ay = yIn(G, pn, d.p);
+    var pTop = pn === "rsi" ? G.RT : G.T, pBot = pn === "rsi" ? G.RB : G.B;
+    var sc = G.share ? 1.4 : 1;
+    var vSize = G.share ? 24 : (G.mob ? 13 : 16);
+    var subSize = G.share ? 14 : (G.mob ? 10 : 11.5);
+    var vTxt = d.v != null ? String(d.v) : "", subTxt = d.sub ? String(d.sub) : "";
+    x.save();
+    x.font = "700 " + vSize + "px " + FONT;
+    var vW = vTxt ? x.measureText(vTxt).width : 0;
+    x.font = "400 " + subSize + "px " + FONT;
+    var subW = subTxt ? x.measureText(subTxt).width : 0;
+    x.restore();
+    var padX = G.share ? 10 : 6, padY = G.share ? 8 : 5;
+    var lineGap = subTxt ? Math.round(subSize * 0.35) : 0;
+    var boxW = Math.max(vW, subW, 24) + 8;
+    var boxH = vSize + (subTxt ? lineGap + subSize : 0) + 4;
+    var lx = ax + (d.dx || 0) * sc, ly = ay + (d.dy || 46) * sc;
+    lx = Math.max(G.L + padX + boxW / 2, Math.min(G.R - padX - boxW / 2, lx));
+    ly = Math.max(pTop + padY + boxH / 2, Math.min(pBot - padY - boxH / 2, ly));
+    return {
+      ax: ax, ay: ay, lx: lx, ly: ly,
+      bx0: lx - boxW / 2, bx1: lx + boxW / 2, by0: ly - boxH / 2, by1: ly + boxH / 2,
+      vSize: vSize, subSize: subSize, lineGap: lineGap, boxW: boxW, boxH: boxH,
+      r: G.share ? 5 : (G.mob ? 3.5 : 4), pTop: pTop, pBot: pBot, vTxt: vTxt, subTxt: subTxt
+    };
+  }
+  function autoPlaceCallout(G, D, d, dir) {
+    if (!G || !D) return;
+    var pn = paneOf(d), ax = G.X(d.t), ay = yIn(G, pn, d.p);
+    var pTop = pn === "rsi" ? G.RT : G.T, pBot = pn === "rsi" ? G.RB : G.B;
+    var pref = dir || (d.src === "low" ? 1 : (d.src === "high" ? -1 : ((pBot - ay) >= (ay - pTop) ? 1 : -1)));
+    var baseDy = G.mob ? 36 : 48, tallDy = G.mob ? 54 : 72, nearDy = G.mob ? 26 : 34;
+    var cands = [
+      [0, pref * baseDy, 0], [0, pref * tallDy, 1], [0, pref * nearDy, 2],
+      [-36, pref * baseDy, 3], [36, pref * baseDy, 3],
+      [-64, pref * tallDy, 5], [64, pref * tallDy, 5],
+      [0, -pref * baseDy, 8], [0, -pref * tallDy, 9],
+      [-42, -pref * baseDy, 11], [42, -pref * baseDy, 11]
+    ];
+    var pts = LAST && LAST.pts ? LAST.pts : [];
+    var others = [];
+    S.drawings.forEach(function (o) {
+      if (o.id === d.id || o.type !== "c" || paneOf(o) !== pn || !shown(o, G)) return;
+      others.push(calloutLayout(ctx, G, o));
+    });
+    var best = cands[0], bestScore = Infinity;
+    var oldDx = d.dx, oldDy = d.dy;
+    for (var ci = 0; ci < cands.length; ci++) {
+      d.dx = cands[ci][0]; d.dy = cands[ci][1];
+      var L = calloutLayout(ctx, G, d), score = cands[ci][2];
+      if (ax >= L.bx0 - 6 && ax <= L.bx1 + 6 && ay >= L.by0 - 6 && ay <= L.by1 + 6) score += 200;
+      var edgeY = L.ly >= ay ? L.by0 : L.by1;
+      if (Math.hypot(L.lx - ax, edgeY - ay) < 10) score += 60;
+      for (var pi = 0; pi < pts.length; pi++) {
+        var q = pts[pi];
+        if (q.cx < L.bx0 - 4 || q.cx > L.bx1 + 4) continue;
+        if (pn === "rsi") {
+          if (q.rsi == null) continue;
+          var ry = G.RY(q.rsi);
+          if (ry >= L.by0 - 4 && ry <= L.by1 + 4) score += 25;
+        } else {
+          var yH = G.Y(q.h), yL = G.Y(q.l);
+          var cTop = Math.min(yH, yL), cBot = Math.max(yH, yL);
+          if (cBot >= L.by0 - 3 && cTop <= L.by1 + 3) score += 18;
+        }
+      }
+      for (var oi = 0; oi < others.length; oi++) {
+        var ob = others[oi];
+        if (L.bx0 < ob.bx1 + 6 && L.bx1 > ob.bx0 - 6 && L.by0 < ob.by1 + 6 && L.by1 > ob.by0 - 6) score += 150;
+      }
+      if (score < bestScore) { bestScore = score; best = cands[ci]; }
+    }
+    d.dx = best[0]; d.dy = best[1];
+    if (!isFinite(d.dx)) { d.dx = oldDx || 0; d.dy = oldDy || 46; }
+  }
   function drawDrawings(x, G, pane, opts, isRel) {
     var lw = G.mob ? 1.75 : 2;
     var aLen = G.share ? 14 : (G.mob ? 9.5 : 11), aHw = G.share ? 6 : (G.mob ? 4.2 : 4.8);
@@ -796,6 +971,42 @@
             dotFill(x, dc); x.fill(); x.lineWidth = 1.5; x.strokeStyle = dc; x.stroke();
           });
         }
+        return;
+      }
+      if (d.type === "c") {
+        var L = calloutLayout(x, G, d), cc = calloutColor(d);
+        var below = L.ly >= L.ay;
+        var gap = G.share ? 5 : 3;
+        var endX = L.lx, endY = below ? (L.by0 - gap) : (L.by1 + gap);
+        var vx = endX - L.ax, vy = endY - L.ay, dist = Math.hypot(vx, vy);
+        x.save();
+        if (dist > L.r + 3) {
+          var sx = L.ax + vx / dist * (L.r + 1.2), sy = L.ay + vy / dist * (L.r + 1.2);
+          x.strokeStyle = cc.line; x.lineWidth = G.share ? 1.25 : 1; x.lineCap = "round";
+          x.beginPath(); x.moveTo(sx, sy); x.lineTo(endX, endY); x.stroke();
+        }
+        x.beginPath(); x.arc(L.ax, L.ay, L.r, 0, Math.PI * 2);
+        x.fillStyle = BG; x.fill();
+        x.lineWidth = G.share ? 2 : (G.mob ? 1.5 : 1.75); x.strokeStyle = cc.ring; x.stroke();
+        if (sel || hov) {
+          x.strokeStyle = rgba(cc.ring, sel ? 0.55 : 0.3); x.lineWidth = 1;
+          x.setLineDash(sel ? [] : [3, 3]);
+          x.beginPath();
+          if (x.roundRect) x.roundRect(L.bx0 - 2, L.by0 - 1, L.boxW + 4, L.boxH + 2, 5);
+          else x.rect(L.bx0 - 2, L.by0 - 1, L.boxW + 4, L.boxH + 2);
+          x.stroke(); x.setLineDash([]);
+        }
+        x.textAlign = "center"; x.textBaseline = "top";
+        var ty = L.by0 + 2;
+        if (L.vTxt) {
+          x.font = "700 " + L.vSize + "px " + FONT; x.fillStyle = cc.txt;
+          x.fillText(L.vTxt, L.lx, ty);
+        }
+        if (L.subTxt) {
+          x.font = "400 " + L.subSize + "px " + FONT; x.fillStyle = MLC;
+          x.fillText(L.subTxt, L.lx, ty + L.vSize + L.lineGap);
+        }
+        x.restore();
         return;
       }
       // Hovered line keeps its normal stroke (#C3CAD3, normal width); only handles + pointer cursor cue it.
@@ -1031,7 +1242,8 @@
     F(800, G.mv);
     var mW = nums[2] ? x.measureText(nums[2][1]).width : 0;
     F(700, Math.round(G.mv * 0.62));
-    if (hasM && S.n) Tx("(" + pctText(mult) + ")", G.Pd + (two ? 0 : 2 * cw) + mW + (G.mob ? 5 : 10), G.ny + G.mvy + (two ? rowH : 0), zc);
+    var hasVisCallout = S.drawings.some(function (d) { return d.type === "c" && shown(d, G); });
+    if (hasM && S.n && !(G.share && hasVisCallout)) Tx("(" + pctText(mult) + ")", G.Pd + (two ? 0 : 2 * cw) + mW + (G.mob ? 5 : 10), G.ny + G.mvy + (two ? rowH : 0), zc);
     OUTG.push([G, null]); if (OUTG.length > 4) OUTG.shift();
     return { ticks: G.tickLabels || [], nums: nums.map(function (q) { return q[1]; }), pieces: out, pts: pts, price: price, sma: smaV, mult: mult, legend: legend, fs: zs, W: G.W, mode: S.mode, style: S.style, tf: S.tf, t0: G.t0, t1: G.t1, n: S.n, m: S.mult, nd: S.drawings.length };
   }
@@ -1141,6 +1353,19 @@
     } else if (S.tool === "t" && S.pending) {
       var sx = G.X(S.pending.t), sy = yIn(G, paneOf(S.pending), S.pending.p);
       dashed(x, function () { x.moveTo(sx, sy); x.lineTo(PREVIEW.x, PREVIEW.y); }, pc, lw, dash);
+    } else if (S.tool === "c") {
+      var cpn = paneAt(PREVIEW), cD = data();
+      if (cpn && cD) {
+        var ci = nearestBarIndex(G, cD, PREVIEW.x, cpn);
+        if (ci >= 0) {
+          var cv0 = calloutAnchorVal(cD, ci, cpn, "close", isRel);
+          if (cv0 != null) {
+            var cax = G.X(barCenterT(cD, ci)), cay = yIn(G, cpn, cv0);
+            x.beginPath(); x.arc(cax, cay, G.mob ? 4.5 : 5, 0, Math.PI * 2);
+            x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = pc; x.stroke();
+          }
+        }
+      }
     } else if (S.tool === "z") {
       if (!S.pending) dashed(x, function () { x.moveTo(G.L, PREVIEW.y); x.lineTo(G.R, PREVIEW.y); }, rgba(pc, 0.7), 1.5, dash);
       else {
@@ -1300,6 +1525,7 @@
     if (!shown(d, G)) return [];
     if (d.type === "h") return [{ k: "body", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p) }];
     if (d.type === "z") return [{ k: "p1", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p1) }, { k: "p2", pane: pn, x: (G.L + G.R) / 2, y: yIn(G, pn, d.p2) }];
+    if (d.type === "c") return [];
     if (d.type === "a") { var ap = arrowPts(G, d); return [{ k: "tail", pane: pn, x: ap.x1, y: ap.y1 }, { k: "tip", pane: pn, x: ap.x2, y: ap.y2 }]; }
     return [{ k: "a", pane: pn, x: G.X(d.a.t), y: yIn(G, pn, d.a.p) }, { k: "b", pane: pn, x: G.X(d.b.t), y: yIn(G, pn, d.b.p) }];
   }
@@ -1346,6 +1572,13 @@
     var best = null, bd = HIT;
     S.drawings.forEach(function (d) {
       if (paneOf(d) !== here || !shown(d)) return;
+      if (d.type === "c") {
+        var cL = calloutLayout(ctx, GEO, d), pad = TOUCH_PTR ? 14 : 6;
+        if (px >= cL.bx0 - pad && px <= cL.bx1 + pad && py >= cL.by0 - pad && py <= cL.by1 + pad) { bd = 0; best = { id: d.id, k: "body" }; return; }
+        var cd0 = Math.hypot(px - cL.ax, py - cL.ay);
+        if (cd0 <= hitR() && cd0 < bd) { bd = cd0; best = { id: d.id, k: "body" }; }
+        return;
+      }
       if (d.type === "z") {
         var y1 = yIn(GEO, here, d.p1), y2 = yIn(GEO, here, d.p2);
         if (py >= Math.min(y1, y2) && py <= Math.max(y1, y2) && !best) best = { id: d.id, k: "body" };
@@ -1422,7 +1655,7 @@
     down = { x: p.x, y: p.y, id: e.pointerId };
     if (e.pointerType !== "mouse" && S.tool && inPlot(p)) setHover(p.x, p.y);
     if (onAxis(p)) { yscale = { y0: p.y, r: curY(), moved: false }; syncUi(); return; }
-    if (S.tool) { if (TOUCH_PTR && S.tool === "t" && inPlot(p)) { MAG = { x: p.x, y: p.y }; render(); } return; }
+    if (S.tool) { if (TOUCH_PTR && (S.tool === "t" || S.tool === "c") && inPlot(p)) { MAG = { x: p.x, y: p.y }; setPreview(p); render(); } return; }
     var h = hitTest(p.x, p.y);
     if (h) {
       S.sel = h.id;
@@ -1504,7 +1737,13 @@
       if (!drag.moved && Math.hypot(p.x - drag.x0, p.y - drag.y0) < 3) return;
       drag.moved = true;
       var dd = selected(), o = drag.orig, pn = paneOf(dd);
-      if (dd.type === "h") dd.p = vIn(GEO, pn, clampY(p.y, pn));
+      if (dd.type === "c") {
+        closeCoPop();
+        dd.dx = (o.dx || 0) + (p.x - drag.x0);
+        dd.dy = (o.dy || 46) + (p.y - drag.y0);
+        var cl = calloutLayout(ctx, GEO, dd);
+        dd.dx = cl.lx - cl.ax; dd.dy = cl.ly - cl.ay;
+      } else if (dd.type === "h") dd.p = vIn(GEO, pn, clampY(p.y, pn));
       else if (dd.type === "a") {
         if (drag.k === "tail") {
           var tipX = GEO.X(o.t), tipY = yIn(GEO, pn, o.p);
@@ -1591,7 +1830,9 @@
     if (drag) {
       var mv = drag.moved, before = drag.before; drag = null;
       if (mv) { if (before) pushUndo(before); save(); render(); return; } // the whole drag is one action
-      // A click on a line selects it; it also counts as a tap, so a double-click on a line resets the view.
+      // A click on a callout opens its compact picker/editor; clicking another drawing selects it.
+      var selAfter = selected();
+      if (selAfter && selAfter.type === "c") { render(); openCoPop(selAfter); return; }
       var nowS = Date.now();
       if (lastTap && nowS - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; resetView(); return; }
       lastTap = { t: nowS, x: p.x, y: p.y };
@@ -1602,19 +1843,43 @@
     if (touchLike) setPreview(null); // finger lifted: no live preview until the next touch
     var wasPan = pan && pan.moved;
     pan = null;
-    if (wasPan || !tap) return;
+    if (wasPan || (!tap && !(touchLike && S.tool === "c" && e.type !== "pointercancel"))) return;
     if (!S.tool) {
       // Tap on empty chart: deselect; a second quick tap resets zoom and pan.
       var now = Date.now();
       if (lastTap && now - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; resetView(); return; }
       lastTap = { t: now, x: p.x, y: p.y };
-      if (S.sel) { S.sel = null; render(); }
+      if (S.sel) { S.sel = null; closeCoPop(); render(); }
       return;
     }
     var pn = paneAt(p);
     if (!pn) return;
     if ((S.tool === "t" || S.tool === "z") && S.pending) pn = paneOf(S.pending);
     var pt = { t: GEO.iX(p.x), p: vIn(GEO, pn, clampY(p.y, pn)) };
+    if (S.tool === "c") {
+      var cD = data();
+      if (!cD) return;
+      var ci = nearestBarIndex(GEO, cD, p.x, pn);
+      if (ci < 0) return;
+      var isRelC = S.mode === "relative";
+      var src0 = "close", val0 = calloutAnchorVal(cD, ci, pn, src0, isRelC);
+      if (val0 == null) return;
+      var stats0 = calloutStats(cD, ci, pn, src0), pick0 = stats0[0];
+      var dc = {
+        id: uid(), type: "c", pane: pn, tf: S.tf, iso: cD.W[ci][0],
+        t: barCenterT(cD, ci), p: val0, src: src0,
+        v: fmtCalloutVal(val0, pn, isRelC), sub: pick0 ? pick0.label : "",
+        statKey: pick0 ? pick0.key : "val", custom: false,
+        dx: 0, dy: 46, color: S.dcol || "white"
+      };
+      if (pn === "price") dc.mode = S.mode;
+      autoPlaceCallout(GEO, cD, dc, pick0 ? pick0.dir : 0);
+      pushUndo();
+      S.drawings.push(dc); S.sel = dc.id; S.tool = null; PREVIEW = null; save();
+      render();
+      openCoPop(dc);
+      return;
+    }
     if (S.tool === "h") {
       var d = { id: uid(), type: "h", p: pt.p, pane: pn };
       pushUndo();
@@ -1696,7 +1961,7 @@
     if (!S.sel) return;
     pushUndo();
     S.drawings = S.drawings.filter(function (d) { return d.id !== S.sel; });
-    S.sel = null; save(); render();
+    S.sel = null; closeCoPop(); save(); render();
   }
   var smaPop = document.getElementById("sma-pop"), smaBtnEl = document.getElementById("b-sma");
   function closeSmaPop() {
@@ -1719,8 +1984,99 @@
       smaPop.style.top = Math.max(8, Math.min(Math.round(r.top), window.innerHeight - ph - 8)) + "px";
     }
   }
+
+  var coPop = document.getElementById("co-pop"), coSrc = document.getElementById("co-src"),
+      coStats = document.getElementById("co-stats"), coV = document.getElementById("co-v"), coSub = document.getElementById("co-sub");
+  var coEditUndo = false;
+  function closeCoPop() {
+    if (!coPop || coPop.hidden) return;
+    coPop.hidden = true; coEditUndo = false;
+  }
+  function populateCoPop(d) {
+    if (!coPop || !d || d.type !== "c") return;
+    var pn = paneOf(d), D = data();
+    if (coSrc) {
+      coSrc.hidden = pn !== "price";
+      coSrc.querySelectorAll("[data-src]").forEach(function (b) {
+        b.setAttribute("aria-checked", b.getAttribute("data-src") === (d.src || "close") ? "true" : "false");
+      });
+    }
+    if (coStats) {
+      coStats.innerHTML = "";
+      var bi = D ? barIndexByIso(D, d.iso) : -1;
+      var stats = bi >= 0 ? calloutStats(D, bi, pn, d.src || "close") : [{ key: "val", label: "", title: "Value only" }];
+      stats.forEach(function (st) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.setAttribute("role", "radio");
+        var active = !d.custom && d.sub === st.label;
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+        btn.textContent = st.title || st.label;
+        btn.addEventListener("click", function () {
+          var cur = selected(); if (!cur || cur.type !== "c") return;
+          if (cur.sub !== st.label || cur.custom) pushUndo();
+          cur.sub = st.label; cur.statKey = st.key; cur.custom = false;
+          if (coSub) coSub.value = cur.sub;
+          coStats.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-checked", x === btn ? "true" : "false"); });
+          save(); render();
+        });
+        coStats.appendChild(btn);
+      });
+    }
+    if (coV) coV.value = d.v || "";
+    if (coSub) coSub.value = d.sub || "";
+  }
+  function openCoPop(d) {
+    if (!coPop || !GEO || !d || d.type !== "c") return;
+    populateCoPop(d);
+    coPop.hidden = false;
+    var L = calloutLayout(ctx, GEO, d), cr = cv.getBoundingClientRect();
+    var pw = coPop.offsetWidth || 236, ph = coPop.offsetHeight || 160;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var left = cr.left + L.bx1 + 10;
+    if (left + pw > vw - 6) left = cr.left + L.bx0 - pw - 10;
+    if (left < 6) left = Math.max(6, Math.min(vw - pw - 6, cr.left + L.lx - pw / 2));
+    var top = cr.top + L.by0;
+    if (top + ph > vh - 6) top = Math.max(6, vh - ph - 6);
+    if (top < 6) top = 6;
+    coPop.style.left = Math.round(left) + "px";
+    coPop.style.top = Math.round(top) + "px";
+  }
+  if (coPop) {
+    coPop.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    if (coSrc) coSrc.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-src]"); if (!b) return;
+      var src = b.getAttribute("data-src"), cur = selected(), D = data();
+      if (!cur || cur.type !== "c" || !D || cur.src === src) return;
+      var bi = barIndexByIso(D, cur.iso); if (bi < 0) return;
+      var isRelC = S.mode === "relative", nv = calloutAnchorVal(D, bi, "price", src, isRelC);
+      if (nv == null) return;
+      pushUndo();
+      cur.src = src; cur.p = nv; cur.v = fmtCalloutVal(nv, "price", isRelC);
+      var stats = calloutStats(D, bi, "price", src), pick = stats[0];
+      cur.sub = pick ? pick.label : ""; cur.statKey = pick ? pick.key : "val"; cur.custom = false;
+      autoPlaceCallout(GEO, D, cur, pick ? pick.dir : (src === "low" ? 1 : (src === "high" ? -1 : 0)));
+      save(); render(); openCoPop(cur);
+    });
+    [coV, coSub].forEach(function (inp) {
+      if (!inp) return;
+      inp.addEventListener("focus", function () { coEditUndo = false; });
+      inp.addEventListener("input", function () {
+        var cur = selected(); if (!cur || cur.type !== "c") return;
+        if (!coEditUndo) { pushUndo(); coEditUndo = true; }
+        if (inp === coV) cur.v = inp.value; else cur.sub = inp.value;
+        cur.custom = true;
+        if (coStats) coStats.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-checked", "false"); });
+        save(); render();
+      });
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); inp.blur(); closeCoPop(); }
+      });
+    });
+  }
   document.addEventListener("pointerdown", function (e) {
     if (smaPop && !smaPop.hidden && !smaPop.contains(e.target) && e.target !== smaBtnEl && !smaBtnEl.contains(e.target)) closeSmaPop();
+    var cge = document.getElementById("g-color"), delB = document.getElementById("b-del");
+    if (coPop && !coPop.hidden && !coPop.contains(e.target) && (!cge || !cge.contains(e.target)) && (!delB || !delB.contains(e.target))) closeCoPop();
   });
   document.addEventListener("keydown", function (e) {
     var k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1731,6 +2087,7 @@
       if (e.shiftKey) redo(); else undo();
       return;
     }
+    if (e.key === "Escape" && coPop && !coPop.hidden) { closeCoPop(); return; }
     if (e.key === "Escape" && smaPop && !smaPop.hidden) { closeSmaPop(); return; }
     if (e.key === "Escape" && (S.tool || S.pending)) { S.tool = null; S.pending = null; PREVIEW = null; render(); return; }
     if (e.key !== "Delete" && e.key !== "Backspace") return;
@@ -1760,17 +2117,17 @@
     if ((m === "relative" ? "relative" : "price") !== S.mode) { S.view = null; S.yv = null; S.yOff = 0; }
     S.mode = m === "relative" ? "relative" : "price";
     if (S.mode === "relative" && !S.n) { S.n = S.lastN || 200; S.mult = 1; } // Multiple always has an SMA
-    S.pending = null; if (S.sel && !visDrawing(selected())) S.sel = null; HOV = null;
+    S.pending = null; closeCoPop(); if (S.sel && !visDrawing(selected())) S.sel = null; HOV = null;
     PREVIEW = null;
     render();
   });
-  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; S.yOff = 0; S.pending = null; PREVIEW = null; render(); });
+  onGroup("g-tf", "tf", function (t) { S.tf = t; S.view = null; S.yv = null; S.yOff = 0; S.pending = null; PREVIEW = null; closeCoPop(); if (S.sel && !visDrawing(selected())) S.sel = null; render(); });
   onGroup("g-style", "style", function (s) { S.style = s; render(); });
   document.getElementById("b-rsi").addEventListener("click", function () {
     S.rsi = !S.rsi;
     if (!S.rsi) {
       // RSI-pane drawings stay saved but are not shown or hit-tested while the pane is closed.
-      var d = selected(); if (d && paneOf(d) === "rsi") S.sel = null;
+      var d = selected(); if (d && paneOf(d) === "rsi") { S.sel = null; closeCoPop(); }
       if (S.pending && paneOf(S.pending) === "rsi") S.pending = null;
       HOV = null;
     }
@@ -1798,7 +2155,7 @@
     closeSmaPop();
     render();
   });
-  onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; PREVIEW = null; if (S.tool) S.sel = null; render(); });
+  onGroup("g-tool", "tool", function (t) { S.tool = S.tool === t ? null : t; S.pending = null; PREVIEW = null; closeCoPop(); if (S.tool) S.sel = null; render(); });
   document.getElementById("mult-dn").addEventListener("click", function () { S.mult = Math.max(MULT_MIN, S.mult - 1); render(); });
   document.getElementById("mult-up").addEventListener("click", function () { S.mult = Math.min(MULT_MAX, S.mult + 1); render(); });
   document.getElementById("b-del").addEventListener("click", deleteSelected);
@@ -1830,7 +2187,7 @@
   }
   function setCoin(c) {
     if (!coinDef(c)) return;
-    S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; S.view = null; S.yv = null; S.yOff = 0; S.drawings = load(c);
+    S.coin = c; S.sel = null; S.pending = null; PREVIEW = null; closeCoPop(); S.view = null; S.yv = null; S.yOff = 0; S.drawings = load(c);
     try { localStorage.setItem("surfcharts.draw.v1.lastCoin", c); } catch (e) {}
     syncUi();
     if (RAW[c + "-weekly"] && RAW[c + "-monthly"]) { render(); return; }
