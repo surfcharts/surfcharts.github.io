@@ -811,7 +811,7 @@
     if (isRel) return v.toFixed(2) + "x";
     return fmtV(v);
   }
-  // Optional phrases must beat at least one year of earlier closed bars.
+  // Automatically shown phrases must beat at least one year of earlier closed bars.
   var CALLOUT_MIN_LOOKBACK = { weekly: 52, monthly: 12, "3m": 4 };
   function calloutStats(D, i, pane, src) {
     var out = [], open = !isBarClosed(D, i), suf = open ? " so far" : "";
@@ -1864,7 +1864,7 @@
       var isRelC = S.mode === "relative";
       var src0 = "close", val0 = calloutAnchorVal(cD, ci, pn, src0, isRelC);
       if (val0 == null) return;
-      var stats0 = calloutStats(cD, ci, pn, src0), pick0 = stats0[stats0.length - 1];   // default: Value only
+      var stats0 = calloutStats(cD, ci, pn, src0), pick0 = stats0[0];   // first meaningful phrase, otherwise Value only
       var dc = {
         id: uid(), type: "c", pane: pn, tf: S.tf, iso: cD.W[ci][0],
         t: barCenterT(cD, ci), p: val0, src: src0,
@@ -2053,7 +2053,7 @@
       pushUndo();
       cur.src = src; cur.p = nv; cur.v = fmtCalloutVal(nv, "price", isRelC);
       var stats = calloutStats(D, bi, "price", src), pick = stats[0];
-      cur.sub = ""; cur.statKey = "val"; cur.custom = false;   // switching source resets to Value only
+      cur.sub = pick ? pick.label : ""; cur.statKey = pick ? pick.key : "val"; cur.custom = false;
       autoPlaceCallout(GEO, D, cur, pick ? pick.dir : (src === "low" ? 1 : (src === "high" ? -1 : 0)));
       save(); render(); openCoPop(cur);
     });
