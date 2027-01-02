@@ -811,56 +811,56 @@
     if (isRel) return v.toFixed(2) + "x";
     return fmtV(v);
   }
+  // Optional phrases must beat at least one year of earlier closed bars.
+  var CALLOUT_MIN_LOOKBACK = { weekly: 52, monthly: 12, "3m": 4 };
   function calloutStats(D, i, pane, src) {
     var out = [], open = !isBarClosed(D, i), suf = open ? " so far" : "";
-    if (pane === "rsi") {
-      var rv = D.rsi[i];
-      if (rv != null) {
-        var prevR = -1;
-        for (var j = i - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null) { prevR = j; break; } }
-        if (prevR >= 0) {
-          if (rv < D.rsi[prevR]) {
-            var hitL = -1;
-            for (j = prevR - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null && D.rsi[j] < rv) { hitL = j; break; } }
-            out.push({ key: "rsi_low", dir: 1, label: hitL >= 0 ? "Lowest RSI close since " + fmtCalloutDate(D.W[hitL][0], D.interval) + suf : "Lowest RSI close ever" + suf });
-          } else if (rv > D.rsi[prevR]) {
-            var hitH = -1;
-            for (j = prevR - 1; j >= 0; j--) { if (isBarClosed(D, j) && D.rsi[j] != null && D.rsi[j] > rv) { hitH = j; break; } }
-            out.push({ key: "rsi_high", dir: -1, label: hitH >= 0 ? "Highest RSI close since " + fmtCalloutDate(D.W[hitH][0], D.interval) + suf : "Highest RSI close ever" + suf });
-          }
+    var minLook = CALLOUT_MIN_LOOKBACK[D.interval] || 52;
+    function phrase(prefix, hit) {
+      return prefix + (hit >= 0 ? " since " + fmtCalloutDate(D.W[hit][0], D.interval) : " ever") + suf;
+    }
+    function extremes(values, noun, lowKey, highKey) {
+      var v = values[i];
+      if (v == null || !isFinite(v)) return;
+      var lowN = 0, highN = 0, lowHit = -1, highHit = -1, lowDone = false, highDone = false;
+      for (var j = i - 1; j >= 0 && (!lowDone || !highDone); j--) {
+        if (!isBarClosed(D, j) || values[j] == null || !isFinite(values[j])) continue;
+        if (!lowDone) {
+          if (values[j] < v) { lowHit = j; lowDone = true; } else lowN++;
+        }
+        if (!highDone) {
+          if (values[j] > v) { highHit = j; highDone = true; } else highN++;
         }
       }
+      if (lowN >= minLook) out.push({ key: lowKey, dir: 1, label: phrase("Lowest " + noun, lowHit) });
+      if (highN >= minLook) out.push({ key: highKey, dir: -1, label: phrase("Highest " + noun, highHit) });
+    }
+    if (pane === "rsi") {
+      extremes(D.rsi, "RSI close", "rsi_low", "rsi_high");
       out.push({ key: "val", dir: 0, label: "", title: "Value only" });
       return out;
     }
     var prev = -1;
     for (var k = i - 1; k >= 0; k--) { if (isBarClosed(D, k)) { prev = k; break; } }
     if (S.n && src === "close" && D.sm[i] != null && prev >= 0 && D.sm[prev] != null) {
-      var smaName = SMAS[S.n] + " SMA";
-      if (D.cl[i] < D.sm[i] && D.cl[prev] >= D.sm[prev]) {
-        var sb = -1;
-        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && D.sm[k] != null && D.cl[k] < D.sm[k]) { sb = k; break; } }
-        out.push({ key: "sma_below", dir: 1, label: sb >= 0 ? "First close below " + smaName + " since " + fmtCalloutDate(D.W[sb][0], D.interval) + suf : "First close below " + smaName + " ever" + suf });
-      } else if (D.cl[i] > D.sm[i] && D.cl[prev] <= D.sm[prev]) {
-        var sa = -1;
-        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && D.sm[k] != null && D.cl[k] > D.sm[k]) { sa = k; break; } }
-        out.push({ key: "sma_above", dir: -1, label: sa >= 0 ? "First close above " + smaName + " since " + fmtCalloutDate(D.W[sa][0], D.interval) + suf : "First close above " + smaName + " ever" + suf });
+      var below = D.cl[i] < D.sm[i] && D.cl[prev] >= D.sm[prev];
+      var above = D.cl[i] > D.sm[i] && D.cl[prev] <= D.sm[prev];
+      if (below || above) {
+        var hit = -1, streak = 0;
+        for (k = prev; k >= 0; k--) {
+          if (!isBarClosed(D, k) || D.sm[k] == null) continue;
+          if (below ? D.cl[k] < D.sm[k] : D.cl[k] > D.sm[k]) { hit = k; break; }
+          streak++;
+        }
+        if (streak >= minLook) {
+          var name = SMAS[S.n] + " SMA";
+          out.push({ key: below ? "sma_below" : "sma_above", dir: below ? 1 : -1,
+            label: phrase("First close " + (below ? "below " : "above ") + name, hit) });
+        }
       }
     }
     var arr = src === "low" ? D.lo : (src === "high" ? D.hi : D.cl);
-    var noun = src === "low" ? "low" : (src === "high" ? "high" : "close");
-    var pv = arr[i];
-    if (prev >= 0 && pv != null) {
-      if (pv < arr[prev]) {
-        var pl = -1;
-        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && arr[k] < pv) { pl = k; break; } }
-        out.push({ key: "low_since", dir: 1, label: pl >= 0 ? "Lowest " + noun + " since " + fmtCalloutDate(D.W[pl][0], D.interval) + suf : "Lowest " + noun + " ever" + suf });
-      } else if (pv > arr[prev]) {
-        var ph = -1;
-        for (k = prev - 1; k >= 0; k--) { if (isBarClosed(D, k) && arr[k] > pv) { ph = k; break; } }
-        out.push({ key: "high_since", dir: -1, label: ph >= 0 ? "Highest " + noun + " since " + fmtCalloutDate(D.W[ph][0], D.interval) + suf : "Highest " + noun + " ever" + suf });
-      }
-    }
+    extremes(arr, src === "low" ? "low" : (src === "high" ? "high" : "close"), "low_since", "high_since");
     out.push({ key: "val", dir: src === "low" ? 1 : (src === "high" ? -1 : 0), label: "", title: "Value only" });
     return out;
   }
@@ -1864,7 +1864,7 @@
       var isRelC = S.mode === "relative";
       var src0 = "close", val0 = calloutAnchorVal(cD, ci, pn, src0, isRelC);
       if (val0 == null) return;
-      var stats0 = calloutStats(cD, ci, pn, src0), pick0 = stats0[0];
+      var stats0 = calloutStats(cD, ci, pn, src0), pick0 = stats0[stats0.length - 1];   // default: Value only
       var dc = {
         id: uid(), type: "c", pane: pn, tf: S.tf, iso: cD.W[ci][0],
         t: barCenterT(cD, ci), p: val0, src: src0,
@@ -1873,7 +1873,7 @@
         dx: 0, dy: 46, color: S.dcol || "white"
       };
       if (pn === "price") dc.mode = S.mode;
-      autoPlaceCallout(GEO, cD, dc, pick0 ? pick0.dir : 0);
+      autoPlaceCallout(GEO, cD, dc, stats0[0] ? stats0[0].dir : 0);
       pushUndo();
       S.drawings.push(dc); S.sel = dc.id; S.tool = null; PREVIEW = null; save();
       render();
@@ -2053,7 +2053,7 @@
       pushUndo();
       cur.src = src; cur.p = nv; cur.v = fmtCalloutVal(nv, "price", isRelC);
       var stats = calloutStats(D, bi, "price", src), pick = stats[0];
-      cur.sub = pick ? pick.label : ""; cur.statKey = pick ? pick.key : "val"; cur.custom = false;
+      cur.sub = ""; cur.statKey = "val"; cur.custom = false;   // switching source resets to Value only
       autoPlaceCallout(GEO, D, cur, pick ? pick.dir : (src === "low" ? 1 : (src === "high" ? -1 : 0)));
       save(); render(); openCoPop(cur);
     });
