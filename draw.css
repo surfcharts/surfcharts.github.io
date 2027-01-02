@@ -247,6 +247,8 @@ body { display: flex; flex-direction: column; }
 .co-src button[aria-checked="true"] { background: var(--btn); color: var(--ink); }
 .co-src button:hover:not([aria-checked="true"]) { background: #1a2028; color: var(--ink); }
 .co-stats { display: flex; flex-direction: column; gap: 2px; }
+.co-stats[hidden] { display: none; }
+.co-stats[hidden] + .co-edits { padding-top: 0; border-top: 0; }
 .co-stats button {
   appearance: none; margin: 0; border: 0; border-radius: 5px; background: transparent;
   color: var(--ax); font: 500 11.5px/1.25 var(--font); padding: 6px 8px;

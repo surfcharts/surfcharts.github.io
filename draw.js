@@ -2004,7 +2004,10 @@
     if (coStats) {
       coStats.innerHTML = "";
       var bi = D ? barIndexByIso(D, d.iso) : -1;
-      var stats = bi >= 0 ? calloutStats(D, bi, pn, d.src || "close") : [{ key: "val", label: "", title: "Value only" }];
+      var stats = bi >= 0 ? calloutStats(D, bi, pn, d.src || "close").filter(function (st) { return !!st.label; }) : [];
+      // The sub-label field already holds the suggested phrase; list phrases only when there is a choice between several.
+      if (stats.length < 2) stats = [];
+      coStats.hidden = stats.length === 0;
       stats.forEach(function (st) {
         var btn = document.createElement("button");
         btn.type = "button"; btn.setAttribute("role", "radio");
