@@ -839,8 +839,8 @@
           if (values[j] > v) { highHit = j; highDone = true; } else highN++;
         }
       }
-      if (lowN >= minLook) out.push({ key: lowKey, since: lowHit, dir: 1, label: phrase("Lowest " + noun, lowHit) });
-      if (highN >= minLook) out.push({ key: highKey, since: highHit, dir: -1, label: phrase("Highest " + noun, highHit) });
+      if (lowN >= minLook && noun !== "high") out.push({ key: lowKey, since: lowHit, dir: 1, label: phrase("Lowest " + noun, lowHit) });
+      if (highN >= minLook && noun !== "low") out.push({ key: highKey, since: highHit, dir: -1, label: phrase("Highest " + noun, highHit) });
     }
     if (pane === "rsi") {
       extremes(D.rsi, "RSI close", "rsi_low", "rsi_high");
@@ -1005,7 +1005,6 @@
           x.beginPath(); x.moveTo(sx, sy); x.lineTo(endX, endY); x.stroke();
         }
         x.beginPath(); x.arc(L.ax, L.ay, L.r, 0, Math.PI * 2);
-        x.fillStyle = BG; x.fill();
         x.lineWidth = G.share ? 2 : (G.mob ? 1.5 : 1.75); x.strokeStyle = cc.ring; x.stroke();
         if (sel || hov) {
           x.strokeStyle = rgba(cc.ring, sel ? 0.55 : 0.3); x.lineWidth = 1;
