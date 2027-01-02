@@ -50,7 +50,14 @@
   function colKey(d) { return d && DCOLS[d.color] ? d.color : "white"; }
   function dCol(d) { return DCOLS[colKey(d)]; }
   function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
-  function activeColKey() { var sd = S.sel ? selected() : null; return sd ? colKey(sd) : (S.dcol || "white"); } // light grey, drawn heavier than the SMA line
+  function activeColKey() {
+    var sd = S.sel ? selected() : null;
+    if (sd && sd.type === "c" && sd.zoneColor && S.zones) {
+      var z = calloutZoneColor(sd, DRAW_D);
+      return z === CYAN ? "cyan" : (z === ORANGE ? "orange" : "white");
+    }
+    return sd ? colKey(sd) : (S.dcol || "white");
+  }
   var DAY = 864e5, WEEK = 7 * DAY, PADW = 43, PADM = 10, LEFT_BARS = 3;
   var SHARE_W = 1200, SHARE_H = 900, SHARE_D = 2;
   var PFP = new Image();
@@ -870,6 +877,15 @@
     if (k === "orange") return { txt: ORANGE, ring: ORANGE, line: rgba(ORANGE, 0.7) };
     return { txt: INK, ring: "#E6E8EB", line: "rgba(230,232,235,0.58)" };
   }
+  var DRAW_D = null, coNextManualColor = false;
+  function calloutZoneColor(d, D) {
+    // The RSI pane has no zone colouring.
+    if (paneOf(d) === "rsi" || !D) return INK;
+    var i = barIndexByIso(D, d.iso);
+    if (i < 0 || D.sm[i] == null) return INK;
+    var c = colorOf(D.cl[i] / D.sm[i]);
+    return c === CYAN || c === ORANGE ? c : INK;
+  }
   function calloutLayout(x, G, d) {
     var pn = paneOf(d), ax = G.X(d.t), ay = yIn(G, pn, d.p);
     var pTop = pn === "rsi" ? G.RT : G.T, pBot = pn === "rsi" ? G.RB : G.B;
@@ -999,7 +1015,7 @@
         x.textAlign = "center"; x.textBaseline = "top";
         var ty = L.by0 + 2;
         if (L.vTxt) {
-          x.font = "700 " + L.vSize + "px " + FONT; x.fillStyle = cc.txt;
+          x.font = "700 " + L.vSize + "px " + FONT; x.fillStyle = d.zoneColor && S.zones ? calloutZoneColor(d, DRAW_D) : cc.txt;
           x.fillText(L.vTxt, L.lx, ty);
         }
         if (L.subTxt) {
@@ -1097,6 +1113,7 @@
     }
   }
   function draw(x, G, D, opts) {
+    DRAW_D = D;
     var F = function (wt, z) { x.font = wt + " " + z + "px " + FONT; };
     var Tx = function (s, X, Y, col, al) { x.fillStyle = col; x.textAlign = al || "left"; x.fillText(s, X, Y); };
     var cd = coinDef(S.coin), smaL = SMAS[S.n], multL = S.mult + "x";
@@ -1872,6 +1889,8 @@
         statKey: pick0 ? pick0.key : "val", custom: false,
         dx: 0, dy: 46, color: S.dcol || "white"
       };
+      if (!coNextManualColor) dc.zoneColor = true;
+      coNextManualColor = false;
       if (pn === "price") dc.mode = S.mode;
       autoPlaceCallout(GEO, cD, dc, stats0[0] ? stats0[0].dir : 0);
       pushUndo();
@@ -2172,8 +2191,12 @@
       if (!DCOLS[c]) return;
       S.dcol = c;
       var sd = S.sel ? selected() : null;
-      if (sd && sd.color !== c) pushUndo();
-      if (sd) { sd.color = c; save(); }
+      if (sd && (sd.color !== c || sd.zoneColor)) pushUndo();
+      if (sd) {
+        sd.color = c;
+        if (sd.type === "c") delete sd.zoneColor;
+        save();
+      } else coNextManualColor = true;
       render();
     });
   }
