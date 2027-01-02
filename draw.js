@@ -876,9 +876,9 @@
   }
   function calloutColor(d) {
     var k = colKey(d);
-    if (k === "cyan") return { txt: CYAN, ring: CYAN, line: rgba(CYAN, 0.7) };
-    if (k === "orange") return { txt: ORANGE, ring: ORANGE, line: rgba(ORANGE, 0.7) };
-    return { txt: INK, ring: "#E6E8EB", line: "rgba(230,232,235,0.58)" };
+    if (k === "cyan") return { txt: CYAN, box: CYAN, ring: MLC, line: MLC };
+    if (k === "orange") return { txt: ORANGE, box: ORANGE, ring: MLC, line: MLC };
+    return { txt: INK, box: "#E6E8EB", ring: MLC, line: MLC };
   }
   var DRAW_D = null, coNextManualColor = false;
   function calloutZoneColor(d, D) {
@@ -1007,7 +1007,7 @@
         x.beginPath(); x.arc(L.ax, L.ay, L.r, 0, Math.PI * 2);
         x.lineWidth = G.share ? 2 : (G.mob ? 1.5 : 1.75); x.strokeStyle = cc.ring; x.stroke();
         if (sel || hov) {
-          x.strokeStyle = rgba(cc.ring, sel ? 0.55 : 0.3); x.lineWidth = 1;
+          x.strokeStyle = rgba(cc.box, sel ? 0.55 : 0.3); x.lineWidth = 1;
           x.setLineDash(sel ? [] : [3, 3]);
           x.beginPath();
           if (x.roundRect) x.roundRect(L.bx0 - 2, L.by0 - 1, L.boxW + 4, L.boxH + 2, 5);
@@ -1381,7 +1381,7 @@
           if (cv0 != null) {
             var cax = G.X(barCenterT(cD, ci)), cay = yIn(G, cpn, cv0);
             x.beginPath(); x.arc(cax, cay, G.mob ? 4.5 : 5, 0, Math.PI * 2);
-            x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = pc; x.stroke();
+            x.fillStyle = BG; x.fill(); x.lineWidth = 2; x.strokeStyle = MLC; x.stroke();
           }
         }
       }
