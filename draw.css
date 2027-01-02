@@ -246,19 +246,7 @@ body { display: flex; flex-direction: column; }
 .co-src button + button { border-left: 1px solid var(--line); }
 .co-src button[aria-checked="true"] { background: var(--btn); color: var(--ink); }
 .co-src button:hover:not([aria-checked="true"]) { background: #1a2028; color: var(--ink); }
-.co-stats { display: flex; flex-direction: column; gap: 2px; }
-.co-stats[hidden] { display: none; }
-.co-stats[hidden] + .co-edits { padding-top: 0; border-top: 0; }
-.co-stats button {
-  appearance: none; margin: 0; border: 0; border-radius: 5px; background: transparent;
-  color: var(--ax); font: 500 11.5px/1.25 var(--font); padding: 6px 8px;
-  text-align: left; cursor: pointer; white-space: normal;
-}
-.co-stats button:hover { background: #1e2530; color: var(--ink); }
-.co-stats button[aria-checked="true"] { background: var(--btn); color: var(--blue); }
-.co-edits {
-  display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid #232a34;
-}
+.co-edits { display: flex; flex-direction: column; gap: 4px; }
 .co-inp {
   width: 100%; appearance: none; -webkit-appearance: none;
   border: 1px solid var(--line); border-radius: 5px; background: var(--bg);
@@ -266,10 +254,27 @@ body { display: flex; flex-direction: column; }
 }
 .co-inp-sub { font-weight: 400; color: #c9ced6; }
 .co-inp:focus { border-color: var(--blue); }
+.co-sub-wrap { position: relative; }
+textarea.co-inp-sub {
+  display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3;
+}
+.co-sub-wrap.has-swap .co-inp-sub { padding-right: 32px; }
+.co-swap {
+  position: absolute; right: 1px; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center; width: 30px; height: 26px;
+  appearance: none; margin: 0; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: #8a919c; cursor: pointer; touch-action: manipulation;
+}
+.co-swap[hidden] { display: none; }
+.co-swap:hover { color: var(--ink); }
+.co-swap:focus-visible { outline: 1px solid var(--ax); outline-offset: -2px; }
 @media (max-width: 720px) {
-  .co-pop { width: 248px; }
+  .co-pop { width: 300px; }
   .co-src button { height: 36px; font-size: 12px; }
-  .co-stats button { min-height: 36px; padding: 8px 9px; font-size: 12px; }
   /* 16px on mobile prevents iOS Safari auto-zoom on input focus. */
   .co-inp { font-size: 16px; padding: 7px 8px; }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .co-sub-wrap.has-swap .co-inp-sub { padding-right: 40px; min-height: 38px; }
+  .co-swap { width: 36px; height: 36px; right: 1px; }
 }

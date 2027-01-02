@@ -839,8 +839,8 @@
           if (values[j] > v) { highHit = j; highDone = true; } else highN++;
         }
       }
-      if (lowN >= minLook) out.push({ key: lowKey, dir: 1, label: phrase("Lowest " + noun, lowHit) });
-      if (highN >= minLook) out.push({ key: highKey, dir: -1, label: phrase("Highest " + noun, highHit) });
+      if (lowN >= minLook) out.push({ key: lowKey, since: lowHit, dir: 1, label: phrase("Lowest " + noun, lowHit) });
+      if (highN >= minLook) out.push({ key: highKey, since: highHit, dir: -1, label: phrase("Highest " + noun, highHit) });
     }
     if (pane === "rsi") {
       extremes(D.rsi, "RSI close", "rsi_low", "rsi_high");
@@ -861,13 +861,16 @@
         }
         if (streak >= minLook) {
           var name = SMAS[S.n] + " SMA";
-          out.push({ key: below ? "sma_below" : "sma_above", dir: below ? 1 : -1,
+          out.push({ key: below ? "sma_below" : "sma_above", since: hit, dir: below ? 1 : -1,
             label: phrase("First close " + (below ? "below " : "above ") + name, hit) });
         }
       }
     }
     var arr = src === "low" ? D.lo : (src === "high" ? D.hi : D.cl);
     extremes(arr, src === "low" ? "low" : (src === "high" ? "high" : "close"), "low_since", "high_since");
+    // "Ever" (-1) ranks highest, then the oldest "since" bar; ties keep their original order.
+    out.forEach(function (st, n) { st.order = n; });
+    out.sort(function (a, b) { return a.since - b.since || a.order - b.order; });
     out.push({ key: "val", dir: src === "low" ? 1 : (src === "high" ? -1 : 0), label: "", title: "Value only" });
     return out;
   }
@@ -2005,8 +2008,8 @@
   }
 
   var coPop = document.getElementById("co-pop"), coSrc = document.getElementById("co-src"),
-      coStats = document.getElementById("co-stats"), coV = document.getElementById("co-v"), coSub = document.getElementById("co-sub");
-  var coEditUndo = false;
+      coSwap = document.getElementById("co-swap"), coV = document.getElementById("co-v"), coSub = document.getElementById("co-sub");
+  var coEditUndo = false, coPhrases = [];
   function closeCoPop() {
     if (!coPop || coPop.hidden) return;
     coPop.hidden = true; coEditUndo = false;
@@ -2020,37 +2023,45 @@
         b.setAttribute("aria-checked", b.getAttribute("data-src") === (d.src || "close") ? "true" : "false");
       });
     }
-    if (coStats) {
-      coStats.innerHTML = "";
-      var bi = D ? barIndexByIso(D, d.iso) : -1;
-      var stats = bi >= 0 ? calloutStats(D, bi, pn, d.src || "close").filter(function (st) { return !!st.label; }) : [];
-      // The sub-label field already holds the suggested phrase; list phrases only when there is a choice between several.
-      if (stats.length < 2) stats = [];
-      coStats.hidden = stats.length === 0;
-      stats.forEach(function (st) {
-        var btn = document.createElement("button");
-        btn.type = "button"; btn.setAttribute("role", "radio");
-        var active = !d.custom && d.sub === st.label;
-        btn.setAttribute("aria-checked", active ? "true" : "false");
-        btn.textContent = st.title || st.label;
-        btn.addEventListener("click", function () {
-          var cur = selected(); if (!cur || cur.type !== "c") return;
-          if (cur.sub !== st.label || cur.custom) pushUndo();
-          cur.sub = st.label; cur.statKey = st.key; cur.custom = false;
-          if (coSub) coSub.value = cur.sub;
-          coStats.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-checked", x === btn ? "true" : "false"); });
-          save(); render();
-        });
-        coStats.appendChild(btn);
-      });
+    var bi = D ? barIndexByIso(D, d.iso) : -1;
+    coPhrases = bi >= 0 ? calloutStats(D, bi, pn, d.src || "close").filter(function (st) { return !!st.label; }) : [];
+    if (coSwap) {
+      coSwap.hidden = coPhrases.length < 2;
+      coSwap.parentNode.classList.toggle("has-swap", !coSwap.hidden);
     }
     if (coV) coV.value = d.v || "";
     if (coSub) coSub.value = d.sub || "";
+  }
+  function fitCoSub() {
+    if (!coPop || coPop.hidden || !coSub) return;
+    coPop.style.width = "";
+    if (!window.matchMedia("(max-width: 720px)").matches) {
+      var cs = window.getComputedStyle(coSub), tw = 0;
+      ctx.save();
+      ctx.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      [coSub.value].concat(coPhrases.map(function (st) { return st.label; })).forEach(function (t) {
+        tw = Math.max(tw, ctx.measureText(t || "").width);
+      });
+      ctx.restore();
+      var need = Math.ceil(tw + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2 + 14 + 4);
+      coPop.style.width = Math.min(window.innerWidth - 12, Math.max(236, need)) + "px";
+    }
+    coSub.style.height = "auto";
+    coSub.style.height = (coSub.scrollHeight + 2) + "px";
+    if (coPop.style.left) {
+      var left = parseFloat(coPop.style.left), top = parseFloat(coPop.style.top);
+      left = Math.max(6, Math.min(left, window.innerWidth - coPop.offsetWidth - 6));
+      top = Math.max(6, Math.min(top, window.innerHeight - coPop.offsetHeight - 6));
+      coPop.style.left = Math.round(left) + "px";
+      coPop.style.top = Math.round(top) + "px";
+    }
   }
   function openCoPop(d) {
     if (!coPop || !GEO || !d || d.type !== "c") return;
     populateCoPop(d);
     coPop.hidden = false;
+    coPop.style.left = "";
+    fitCoSub();
     var L = calloutLayout(ctx, GEO, d), cr = cv.getBoundingClientRect();
     var pw = coPop.offsetWidth || 236, ph = coPop.offsetHeight || 160;
     var vw = window.innerWidth, vh = window.innerHeight;
@@ -2065,6 +2076,17 @@
   }
   if (coPop) {
     coPop.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    if (coSwap) coSwap.addEventListener("click", function () {
+      var cur = selected();
+      if (!cur || cur.type !== "c" || coPhrases.length < 2) return;
+      var at = -1;
+      for (var i = 0; i < coPhrases.length; i++) if (coPhrases[i].label === cur.sub) { at = i; break; }
+      var st = coPhrases[(at + 1) % coPhrases.length];
+      pushUndo(); coEditUndo = false;
+      cur.sub = st.label; cur.statKey = st.key; cur.custom = false;
+      coSub.value = cur.sub;
+      save(); render(); fitCoSub();
+    });
     if (coSrc) coSrc.addEventListener("click", function (e) {
       var b = e.target.closest("[data-src]"); if (!b) return;
       var src = b.getAttribute("data-src"), cur = selected(), D = data();
@@ -2087,8 +2109,8 @@
         if (!coEditUndo) { pushUndo(); coEditUndo = true; }
         if (inp === coV) cur.v = inp.value; else cur.sub = inp.value;
         cur.custom = true;
-        if (coStats) coStats.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-checked", "false"); });
         save(); render();
+        if (inp === coSub) fitCoSub();
       });
       inp.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); inp.blur(); closeCoPop(); }

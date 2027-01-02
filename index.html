@@ -11,7 +11,7 @@
   <meta name="theme-color" content="#0c0f14">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2">
-  <link rel="stylesheet" href="draw.css?v=31">
+  <link rel="stylesheet" href="draw.css?v=32">
   <style>
     body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .top-sym { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -170,13 +170,15 @@
       <button type="button" role="radio" aria-checked="false" data-src="low">Low</button>
       <button type="button" role="radio" aria-checked="false" data-src="high">High</button>
     </div>
-    <div class="co-stats" id="co-stats" role="radiogroup" aria-label="Stat label"></div>
     <div class="co-edits">
       <input type="text" class="co-inp co-inp-v" id="co-v" aria-label="Callout value" placeholder="Value" autocomplete="off" spellcheck="false">
-      <input type="text" class="co-inp co-inp-sub" id="co-sub" aria-label="Callout sub-label" placeholder="Sub-label (optional)" autocomplete="off" spellcheck="false">
+      <div class="co-sub-wrap">
+        <textarea class="co-inp co-inp-sub" id="co-sub" rows="1" aria-label="Callout sub-label" placeholder="Sub-label (optional)" autocomplete="off" spellcheck="false"></textarea>
+        <button type="button" class="co-swap" id="co-swap" aria-label="Switch to next phrase" title="Switch to next phrase" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
+      </div>
     </div>
   </div>
 
-  <script src="draw.js?v=47"></script>
+  <script src="draw.js?v=48"></script>
 </body>
 </html>
